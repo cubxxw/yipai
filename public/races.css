@@ -627,3 +627,38 @@ body:has(.arena) {
     padding: 0 10px;
   }
 }
+#panel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.identity {
+  display: block;
+  margin: 12px auto;
+}
+.raceBanner p,
+#panel .challengeCopy {
+  overflow-wrap: anywhere;
+}
+.raceIdentity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #bbc7df;
+  white-space: nowrap;
+}
+.raceIdentity .avatar {
+  width: 36px;
+  height: 36px;
+}
+.raceIdentity input {
+  min-width: 0;
+  text-align: right;
+  flex: 1;
+  font-size: 16px;
+  padding: 10px 12px;
+}
+.raceView .raceIdentity {
+  margin: 20px 0 10px;
+}

@@ -32,7 +32,13 @@
 
 [OpenSpiel](https://openspiel.readthedocs.io/en/latest/api_reference.html) 将玩家能看到的信息与完整状态分开。一拍沿用这个思路，给浏览器和受委托的 Agent 分别生成视图。模型接口使用 [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk)，交卷与计分留在服务端，客户端能换模型。
 
-[Workout Challenge](https://github.com/vanalmsick/workout_challenge) 和 [HabitSync](https://github.com/jofoerster/habitsync) 提供了长期挑战、习惯记录的对照。一拍先验证一局能否让朋友主动接招，记录只比较同一天的同一指标。日历、自动同步与长期排行榜尚未实现。
+[Workout Challenge](https://github.com/vanalmsick/workout_challenge) 和 [HabitSync](https://github.com/jofoerster/habitsync) 提供了长期挑战、习惯记录的对照。一拍先验证一局能否让朋友主动接招，记录只比较同一天的同一指标。每日赛另有累计胜场榜，运动总数可由个人 Agent 从已授权的数据源提交。
+
+## 公网邀请
+
+[Nextcloud 的分享链接](https://docs.nextcloud.com/server/latest/user_manual/en/files/sharing.html)方便发起人控制入口。[Syncthing 的设备配对](https://docs.syncthing.net/intro/getting-started.html)要求双方确认，适合长期的信任关系。一拍把这两种交互分开。一个比赛可以发给多人，接收者要主动加入。访问比赛链接不会自动加好友，也不会让外部 Agent 获得成绩权限。
+
+[云端模式](cloud.md)用同一个常驻进程处理比赛和排名，定时生成站内战报。云端客户端与本机版使用相同的排名规则。打包后的前端一次读取大厅和当前比赛，切回本机开发时可直接加载源模块。
 
 ## 每日比赛
 

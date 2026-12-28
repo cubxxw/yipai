@@ -388,6 +388,7 @@ function mine() {
         ic('star') + '我的 Agent · ' + esc(state.agent?.name || '小拍'),
         'soft full',
       ) +
+      (state.cloud ? b('identity', '换设备与找回身份', 'minor identity') : '') +
       '<div class="tabs">' +
       tabs
         .map(([k, t]) =>
@@ -753,9 +754,25 @@ function challenge() {
         : ''),
   );
 }
-async function share(path, wifi = false) {
+async function cloudInvite(params) {
   const epoch = serial;
-  const data = await offerLink(path, wifi, room, () => epoch === serial);
+  const ready = await request('race/share', params);
+  if (epoch !== serial) return;
+  close();
+  race = ready.race;
+  state.me.name = race.owner.name;
+  if (route !== 'race' || arg !== race.id) {
+    history.pushState(null, '', '#/race/' + race.id);
+    route = 'race';
+    arg = race.id;
+    window.scrollTo(0, 0);
+  }
+  layout(racePage(state, race), 'arena raceView');
+  return share('entry/' + race.access, false, ready);
+}
+async function share(path, wifi = false, ready) {
+  const epoch = serial;
+  const data = await offerLink(path, wifi, room, () => epoch === serial, ready);
   if (data && epoch === serial) shareData = data;
 }
 async function navigate() {
@@ -778,21 +795,29 @@ async function navigate() {
   $('#toast').hidden = true;
   window.scrollTo(0, 0);
   try {
-    const data = await request('boot');
+    const combined =
+      ['race', 'entry'].includes(route) && /^[0-9a-f]{32}$/.test(arg);
+    const data = await request(
+      'boot',
+      undefined,
+      combined ? { 'X-Yipai-Page': route + '/' + arg } : undefined,
+    );
     if (epoch !== serial) return;
     state = data;
     if (['', 'quick', 'official', 'community'].includes(route)) discover();
     else if (route === 'demo') demoPage(layout);
     else if (route === 'race') {
-      const loaded = await request('race/' + encodeURIComponent(arg));
+      const loaded =
+        data.initial || (await request('race/' + encodeURIComponent(arg)));
       if (epoch !== serial) return;
       race = loaded;
       layout(racePage(state, race), 'arena raceView');
     } else if (route === 'entry') {
-      const info = await request('entry/' + encodeURIComponent(arg));
+      const info =
+        data.initial || (await request('entry/' + encodeURIComponent(arg)));
       if (epoch !== serial) return;
       if (info.joined) return go('race/' + info.id);
-      layout(landing(info), 'arena raceView');
+      layout(landing(info, state), 'arena raceView');
     } else if (route === 'reports') {
       layout(reportsPage(state), 'arena raceView');
       if (data.arena.reports.some((x) => !x.seen))
@@ -970,6 +995,7 @@ async function act(a, x, btn) {
       r: race,
       refresh: navigate,
       share,
+      cloudInvite,
       arg,
       route,
     });
@@ -1103,7 +1129,7 @@ async function act(a, x, btn) {
       ];
       return panel(
         '也有人选了「' + label + '」吗？',
-        '<p>让小拍在这台主机上找一位做出同样选择的人。双方都参加后，只互相展示昵称、头像和这次共同的选择。你可以在朋友页退出。</p>' +
+        '<p>让小拍帮你找一位做出同样选择的人。双方都参加后，只互相展示昵称、头像和这次共同的选择。你可以在朋友页退出。</p>' +
           b('joinSearch', '找同好', 'primary full'),
       );
     }
@@ -1192,6 +1218,35 @@ async function act(a, x, btn) {
         .forEach((el) => el.classList.toggle('liked', on));
       return toast(on ? '已加入我的收藏' : '已取消收藏');
     }
+    case 'identity':
+      return panel(
+        '换设备与找回身份',
+        '<p>好友和比赛保存在云端，当前浏览器记住你的身份。换设备或清除网站数据前，请先保存找回码。</p>' +
+          '<p>生成新码后旧码失效。找回码只能使用一次，使用后原浏览器会退出。</p>' +
+          b('issue-code', '生成新找回码', 'primary full') +
+          b('redeem-panel', '已有找回码', 'soft full'),
+      );
+    case 'issue-code': {
+      const { code } = await request('recovery', {});
+      panel(
+        '保存到密码管理器',
+        '<p>持有码的人可以登录你的身份。请勿分享，也不要发给 Agent。</p><input readonly type="password" autocomplete="off" id="recovery" aria-label="找回码">' +
+          b('copy-code', '复制找回码', 'primary full'),
+      );
+      $('#recovery').value = code;
+      return;
+    }
+    case 'copy-code':
+      return copy($('#recovery').value);
+    case 'redeem-panel':
+      return panel(
+        '用找回码登录',
+        '<p>登录后将切换身份。原设备会退出，当前访客的比赛不会合并。先保存要保留的身份。</p><input type="password" autocomplete="off" id="recovery" placeholder="粘贴找回码" aria-label="找回码">' +
+          b('redeem-code', '确认切换', 'primary full'),
+      );
+    case 'redeem-code':
+      await request('recover', { code: $('#recovery').value });
+      return location.replace('/#/');
     case 'profile': {
       const m = state.me;
       panel(
@@ -1211,7 +1266,11 @@ async function act(a, x, btn) {
             .join('') +
           '</div><input id="name" aria-label="昵称" maxlength="12" value="' +
           esc(m.name) +
-          '"><p>访客身份保存在当前浏览器。清除网站数据会失去访问权。</p>' +
+          '"><p>' +
+          (state.cloud
+            ? '好友和参赛者会看到你的昵称。换设备前请先保存找回码。'
+            : '访客身份保存在当前浏览器。清除网站数据会失去访问权。') +
+          '</p>' +
           b('update', '保存', 'primary full'),
       );
       return;
@@ -1377,10 +1436,10 @@ setInterval(async () => {
       )
         showRoom(r);
     } else if (route === 'race' && race) {
-      const [data, next] = await Promise.all([
-        request('boot'),
-        request('race/' + arg),
-      ]);
+      const data = await request('boot', undefined, {
+        'X-Yipai-Page': 'race/' + arg,
+      });
+      const next = data.initial;
       if (
         epoch === serial &&
         !modal.open &&

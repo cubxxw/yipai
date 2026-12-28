@@ -107,3 +107,23 @@ export function reportLine(spec, result, uid) {
   }
   return state;
 }
+
+// Smallest increment that changes the lead, expressed in the sport's own units.
+export function chase(spec, today, uid) {
+  const verb = { walk: '走', run: '跑', steps: '走', read: '读' }[spec.kind];
+  const own = today.board.find((p) => p.id === uid);
+  if (!verb || own?.place == null || own.place === 1 || today.missing.length)
+    return '';
+  const scale = spec.scale || 1;
+  const top = today.board[0];
+  if (spec.max && top.value >= spec.max) return '';
+  const delta = (Math.round((top.value - own.value) * scale) + 1) / scale;
+  return (
+    '再' +
+    verb +
+    ' ' +
+    units(spec, delta) +
+    '，就能反超' +
+    (today.leaders.length > 1 ? '并列榜首' : top.name)
+  );
+}

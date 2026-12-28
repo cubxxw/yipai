@@ -47,7 +47,7 @@ export function agentPage(state) {
   panel(
     '我的 Agent',
     '<p>小拍负责每天结算、整理排名和发站内战报。连接个人 Agent 后，可授权它查排名、安排汇报，还能代记你已提供的成绩。</p>' +
-      (state.canCompose
+      (state.canPair
         ? (agent
             ? '<h3>' +
               esc(agent.name) +
@@ -58,9 +58,15 @@ export function agentPage(state) {
             : '<h3>接入个人 Agent</h3>' +
               policy +
               '<input id="botName" aria-label="Agent 名字" placeholder="Agent 名字" maxlength="12" autocomplete="off">' +
-              b('pair', '生成本机连接密钥', 'soft full')) +
-          '<p>也可以让本机 Codex 出题并押注。只发送出题要求，会使用你的 Codex 额度。</p>' +
-          b('prepare', '让 Codex 出一题', 'primary full')
+              b(
+                'pair',
+                state.cloud ? '生成连接密钥' : '生成本机连接密钥',
+                'soft full',
+              )) +
+          (state.cloud
+            ? '<p>在自己的设备上运行一拍 MCP 客户端。连接后可随时撤销。</p>'
+            : '<p>也可以让本机 Codex 出题并押注。只发送出题要求，会使用你的 Codex 额度。</p>' +
+              b('prepare', '让 Codex 出一题', 'primary full'))
         : '<p>请在主机上连接个人 Agent。</p>'),
   );
 }
@@ -72,7 +78,15 @@ export async function agentAction(action, state, refresh, home, button) {
     state.agent = { name: data.name };
     panel(
       '连接 ' + name,
-      '<p>密钥只显示一次。复制后在一拍项目目录运行下面的命令，再把 node mcp.mjs 添加到你的 MCP 客户端。</p><pre>pbpaste | node mcp.mjs pair</pre><p>请勿把密钥发给聊天机器人。完成后清空剪贴板。随时可以断开。</p><input type="password" readonly id="agentKey" aria-label="连接密钥">' +
+      '<p>密钥只显示一次。复制后在一拍项目目录运行下面的命令，再把 node mcp.mjs 添加到你的 MCP 客户端。</p><pre>pbpaste | ' +
+        (state.cloud ? 'YIPAI_URL=' + esc(location.origin) + ' ' : '') +
+        'node mcp.mjs pair</pre>' +
+        (state.cloud
+          ? '<p>启动 MCP 时也要设置 YIPAI_URL=' +
+            esc(location.origin) +
+            '。</p>'
+          : '') +
+        '<p>请勿把密钥发给聊天机器人。完成后清空剪贴板。随时可以断开。</p><input type="password" readonly id="agentKey" aria-label="连接密钥">' +
         b('key', '复制密钥', 'primary full'),
     );
     $('#agentKey').value = data.token;

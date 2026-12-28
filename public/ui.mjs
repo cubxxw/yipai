@@ -102,7 +102,7 @@ modal.onclick = (e) => {
 export function go(p) {
   location.hash = '/' + p;
 }
-export async function request(path, data) {
+export async function request(path, data, headers) {
   const r = await fetch(
     '/api/' + path,
     data
@@ -111,7 +111,7 @@ export async function request(path, data) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(data),
         }
-      : { cache: 'no-store' },
+      : { cache: 'no-store', headers },
   );
   const out = await r.json();
   if (!r.ok) throw Error(out.error || '没能连接一拍。');

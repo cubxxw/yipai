@@ -1,4 +1,4 @@
-{
+export default {
   "locations": [
     {
       "name": "灯塔",
@@ -91,4 +91,4 @@
       "same": "在山顶碰头。"
     }
   ]
-}
+};

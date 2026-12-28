@@ -1,6 +1,6 @@
 {
   "name": "yipai-play",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
+    "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
     "check:browser": "node scripts/browser.mjs && node scripts/duels.mjs && node scripts/races.mjs"
   },
@@ -17,6 +18,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "playwright-core": "1.56.1",
     "prettier": "3.6.2"
   },

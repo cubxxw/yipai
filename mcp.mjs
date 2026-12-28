@@ -8,10 +8,19 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { catalog } from './public/shared/rules.mjs';
 const dir = process.env.YIPAI_AGENT_DIR || join(homedir(), '.yipai');
-const file = join(dir, 'agent.key');
 const url = new URL(process.env.YIPAI_URL || 'http://127.0.0.1:54808');
-if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1')
-  throw Error('只允许本机一拍地址');
+const local = url.protocol === 'http:' && url.hostname === '127.0.0.1';
+if (
+  (!local && (url.protocol !== 'https:' || url.port)) ||
+  url.username ||
+  url.password ||
+  url.href !== url.origin + '/'
+)
+  throw Error('请提供一拍的 HTTPS 根地址或本机地址');
+const file = join(
+  dir,
+  local ? 'agent.key' : 'cloud-' + encodeURIComponent(url.host) + '.key',
+);
 async function invoke(action, args, token) {
   const res = await fetch(url.origin + '/api/agent/v1/' + action, {
     method: 'POST',
@@ -53,7 +62,7 @@ if (process.argv[2] === 'pair') {
     await new Promise((done) => setTimeout(done, 15000));
   }
 } else {
-  const server = new McpServer({ name: 'yipai', version: '0.3.0' });
+  const server = new McpServer({ name: 'yipai', version: '0.4.0' });
   function tool(action, description, inputSchema, local) {
     server.registerTool(
       'yipai_' + action,

@@ -18,6 +18,7 @@ import {
   dayShift,
   reportLine,
   outcome,
+  chase,
 } from './shared/competition.mjs';
 const api = (action, args) => request('race/' + action, args);
 const small = (key, label) => b(key, label, 'soft mini');
@@ -283,6 +284,7 @@ export function racePage(state, r) {
   const owner = r.owner.id === me.id,
     live = r.count > 1,
     own = today.board.find((p) => p.id === me.id);
+  const target = !r.closed && chase(spec, today, me.id);
   const settings = plans
     .filter((p) => p.enabled)
     .map((p) => p.atTime + ' ' + when(p))
@@ -315,7 +317,11 @@ export function racePage(state, r) {
         '</h1><p>' +
         esc(
           live
-            ? competitionText(spec) + ' · 每晚零点结算'
+            ? target ||
+                competitionText(spec) +
+                  ' · ' +
+                  (state.cloud ? '北京时间' : '') +
+                  '每晚零点结算'
             : r.pending.length
               ? '已邀请 ' + r.pending.map((p) => p.name).join('、')
               : '分享邀请，等一位朋友加入',
@@ -371,7 +377,20 @@ export function racePage(state, r) {
 }
 const privacy =
   '参赛者及其获授权的 Agent 能看到昵称和每日成绩。可随时退出或停报。';
-export function landing(r) {
+function identity(state) {
+  return state?.cloud
+    ? '<label class="raceIdentity">' +
+        avatar(state.me) +
+        '<span>我的昵称</span><input id="raceNickname" value="' +
+        esc(state.me.name) +
+        '" aria-label="我的昵称" autocomplete="nickname" maxlength="12"></label>'
+    : '';
+}
+const editedName = (state) => {
+  const name = $('#raceNickname')?.value.trim();
+  return name && name !== state.me.name ? name : undefined;
+};
+export function landing(r, state) {
   return (
     banner(
       '<small>' +
@@ -388,6 +407,7 @@ export function landing(r) {
         b('race-join:' + r.id, '加入比赛'),
       'inside',
     ) +
+    identity(state) +
     '<p class="caption">' +
     privacy +
     '</p>'
@@ -409,8 +429,10 @@ function chooseFriends(state, r) {
   panel(
     title,
     '<p>' +
+      (state.cloud ? '拿到链接就能加入，发起人随时可以停用链接。' : '') +
       privacy +
       '</p>' +
+      (!r ? identity(state) : '') +
       names
         .map(
           (p) =>
@@ -429,7 +451,12 @@ function chooseFriends(state, r) {
       (names.length ? btn('race-send', '邀请选中的朋友') : '') +
       b(
         'race-share',
-        ic('share') + '生成多人邀请链接',
+        ic('share') +
+          (state.cloud
+            ? r?.access
+              ? '再次分享邀请'
+              : '分享邀请链接'
+            : '生成多人邀请链接'),
         names.length ? 'soft full' : 'primary full',
       ) +
       (r?.access ? b('race-off', '停用邀请链接', 'minor') : '') +
@@ -441,7 +468,7 @@ function planPanel(state, r) {
     '定时战报',
     '<p>每天按 ' +
       esc(state.arena.clock.zone) +
-      ' 发到你的站内战报。关掉网页仍会生成，主机离线后会补发赛果。</p>' +
+      ' 发到你的站内战报。关掉网页也能按时生成。</p>' +
       r.plans
         .map(
           (p) =>
@@ -513,7 +540,7 @@ function inputPanel(r, state, date) {
 export async function raceAction(
   action,
   x,
-  { state, r, refresh, share, arg, route },
+  { state, r, refresh, share, cloudInvite, arg, route },
 ) {
   const uid = state.me.id;
   const code = r?.id;
@@ -559,6 +586,11 @@ export async function raceAction(
       ].map((el) => el.value);
       if (action === 'send' && !friends.length)
         throw Error('请勾选要邀请的朋友');
+      if (!code && state.cloud) draft.nickname = editedName(state);
+      if (state.cloud && action === 'share') {
+        $('#status').textContent = '正在准备邀请…';
+        return cloudInvite(code ? { id: code } : { create: draft });
+      }
       const room =
         code ||
         (
@@ -605,7 +637,11 @@ export async function raceAction(
     case 'join':
       return update(
         'join',
-        { id: x, access: route === 'entry' ? arg : null },
+        {
+          id: x,
+          nickname: editedName(state),
+          access: route === 'entry' ? arg : null,
+        },
         'race/' + x,
       );
     case 'decline':

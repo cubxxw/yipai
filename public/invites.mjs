@@ -27,17 +27,22 @@ export function inviteText(room) {
     );
   return '一起玩「' + g.title + '」';
 }
-export async function offerLink(path, wifi, room, valid) {
+export async function offerLink(path, wifi, room, valid, ready) {
   const local = location.hostname === '127.0.0.1' && !wifi;
-  const data = await request('link', { path: '#/' + path, wifi });
+  const data = ready || (await request('link', { path: '#/' + path, wifi }));
   if (!valid()) return;
   const isEntry = path.startsWith('entry/');
   const isRound = isEntry || path.startsWith('r/');
   const payload = {
     title: '一拍',
-    text: isEntry
-      ? '一起参加每日比赛，加入后每天看排名。'
-      : inviteText(isRound ? room : null),
+    text: data.race
+      ? data.race.owner.name +
+        ' 邀你比「' +
+        data.race.spec.title +
+        '」。今天看排名，明早看谁赢。'
+      : isEntry
+        ? '一起参加每日比赛，加入后每天看排名。'
+        : inviteText(isRound ? room : null),
     url: data.url,
   };
   const native =
@@ -46,8 +51,8 @@ export async function offerLink(path, wifi, room, valid) {
     try {
       await navigator.share(payload);
       return payload;
-    } catch (e) {
-      if (e.name === 'AbortError') return payload;
+    } catch {
+      // Cancelling the system share sheet should leave a usable copy link.
     }
   }
   if (!valid()) return;
@@ -59,7 +64,13 @@ export async function offerLink(path, wifi, room, valid) {
           b('wifi:' + path, ic('group') + '开启同一 Wi-Fi 扫码', 'primary full')
         : '<img class="qr" src="' +
           data.qr +
-          '" alt="加入二维码"><p>请连接同一 Wi-Fi，保持主机在线。</p>') +
+          '" alt="加入二维码"><p>' +
+          (data.url.startsWith('https://')
+            ? isEntry
+              ? '朋友点链接或扫码就能加入。请只发给想邀请的人。'
+              : '把链接发给朋友，或让对方扫码打开。'
+            : '请连接同一 Wi-Fi，保持主机在线。') +
+          '</p>') +
       '<input aria-label="邀请链接" readonly ' +
       (local ? 'hidden ' : '') +
       'value="' +

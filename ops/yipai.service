@@ -1,0 +1,31 @@
+[Unit]
+Description=Yipai multiplayer and scheduled reports
+After=network.target
+
+[Service]
+User=yipai
+Group=yipai
+WorkingDirectory=/opt/yipai/current
+EnvironmentFile=/etc/yipai/app.env
+Environment=NODE_ENV=production
+Environment=YIPAI_DATA=/var/lib/yipai
+StateDirectory=yipai
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/yipai/runtime/node server.mjs
+Restart=always
+RestartSec=4
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=512M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

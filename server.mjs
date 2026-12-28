@@ -1,3 +1,4 @@
+import { cloudPolicy, recoveryCodes } from './lib/cloud.mjs';
 import { leagues } from './lib/leagues.mjs';
 import { agentSports } from './lib/agent-sports.mjs';
 import { introductions } from './lib/introductions.mjs';
@@ -56,10 +57,14 @@ export function platform({
   dir = process.env.YIPAI_DATA ||
     join(homedir(), 'Library', 'Application Support', 'Yipai'),
   localOnly = false,
+  publicOrigin = '',
   composer = generate,
   questioner = prepareQuestion,
   now = Date.now,
 } = {}) {
+  const cloud = publicOrigin ? cloudPolicy(publicOrigin) : null;
+  const dist = join(root, 'dist');
+  const built = cloud && existsSync(join(dist, 'index.html'));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(dir, 'play.sqlite'));
   db.exec(
@@ -75,6 +80,15 @@ export function platform({
   const get = (q, ...args) => db.prepare(q).get(...args),
     all = (q, ...args) => db.prepare(q).all(...args),
     run = (q, ...args) => db.prepare(q).run(...args);
+  const recovery = cloud && recoveryCodes({ db, run, get, key, hash });
+  const setPlayer = (res, value) =>
+    res.setHeader(
+      'Set-Cookie',
+      (cloud ? '__Host-ypplayer=' : 'ypplayer=') +
+        value +
+        '; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000' +
+        (cloud ? '; Secure' : ''),
+    );
   const jobs = new Map(),
     predictions = new Map();
   let lan = '',
@@ -218,8 +232,11 @@ export function platform({
     const uid = me.id,
       n = Date.now(),
       id = typeof b.id === 'string' ? b.id : '';
-    if (action.startsWith('race/'))
+    if (action.startsWith('race/')) {
+      if (cloud && ['race/create', 'race/join'].includes(action) && b.nickname)
+        run('UPDATE people SET name=? WHERE id=?', line(b.nickname, 12), uid);
       return arena.command(uid, action.slice(5), b);
+    }
     switch (action) {
       case 'profile': {
         ok(Number.isInteger(b.avatar) && b.avatar >= 0 && b.avatar < 7);
@@ -330,7 +347,7 @@ export function platform({
     if (lan) return Promise.resolve(lan);
     if (opening) return opening;
     const ip = LAN();
-    ok(!localOnly && ip, '没找到可用的局域网，请先连接 Wi-Fi。');
+    ok(!cloud && !localOnly && ip, '没找到可用的局域网，请先连接 Wi-Fi。');
     opening = new Promise((resolve, reject) => {
       exposed = createServer(router);
       exposed.once('error', () => {
@@ -345,11 +362,14 @@ export function platform({
     return opening;
   }
   async function router(req, res) {
-    const send = (s, t, p) => {
+    const send = (s, t, p, immutable = false) => {
       res.writeHead(s, {
         'content-type': t,
-        'Cache-Control':
-          t === 'image/webp' ? 'private,max-age=86400' : 'no-store',
+        'Cache-Control': immutable
+          ? 'public,max-age=31536000,immutable'
+          : t === 'image/webp'
+            ? 'public,max-age=86400'
+            : 'no-store',
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
         'Content-Security-Policy':
@@ -361,8 +381,17 @@ export function platform({
       send(s, 'application/json; charset=utf-8', pack(p));
     try {
       const h = req.headers.host;
-      ok(h === loop || (lan && lan === h), '地址无效', 403);
       const path = req.url.split('?')[0];
+      if (cloud) {
+        if (!cloud.gate(req, res, path)) return;
+      } else ok(h === loop || (lan && lan === h), '地址无效', 403);
+      const localHost =
+        !cloud && h === loop && req.socket.localAddress === '127.0.0.1';
+      if (path === '/healthz' && ['GET', 'HEAD'].includes(req.method))
+        return json({
+          ok: get('SELECT 1 AS ready').ready === 1,
+          version: '0.4.0',
+        });
       if (!path.startsWith('/api/')) {
         const fname = path === '/' ? 'index.html' : path.slice(1);
         const type = {
@@ -373,26 +402,37 @@ export function platform({
           '.webp': 'image/webp',
           '.svg': 'image/svg+xml',
         }[extname(fname)];
-        const f = resolve(pub, fname);
+        const bundle = built && /^app-[a-f0-9]{16}\.mjs$/.test(fname);
+        const baseDir =
+          bundle || (built && fname === 'index.html') ? dist : pub;
+        const f = resolve(baseDir, fname);
         ok(
-          req.method === 'GET' &&
+          ['GET', 'HEAD'].includes(req.method) &&
             type &&
-            f.startsWith(pub + '/') &&
+            f.startsWith(baseDir + '/') &&
             existsSync(f) &&
             statSync(f).isFile(),
           '页面不存在',
           404,
         );
-        return send(200, type, readFileSync(f));
+        if (cloud && fname === 'index.html') {
+          const html = readFileSync(f, 'utf8').replace(
+            '</head>',
+            '<meta property="og:image" content="' +
+              cloud.origin +
+              '/art/race.webp"></head>',
+          );
+          return send(200, type, html);
+        }
+        return send(200, type, readFileSync(f), bundle);
       }
       if (path.startsWith('/api/agent/v1/')) {
         ok(
-          h === loop &&
-            req.socket.localAddress === '127.0.0.1' &&
+          (cloud || localHost) &&
             req.method === 'POST' &&
             !req.headers.origin &&
             req.headers['content-type'] === 'application/json',
-          '仅支持本机 Agent',
+          cloud ? '请通过个人 Agent 客户端访问' : '仅支持本机 Agent',
           403,
         );
         const token = /^Bearer ([a-f0-9]{64})$/.exec(
@@ -406,9 +446,10 @@ export function platform({
           ),
         );
       }
-      const sid = /(?:^|; )ypplayer=([0-9a-f]{32})(?:;|$)/.exec(
-        req.headers.cookie || '',
-      )?.[1];
+      const pattern = cloud
+        ? /(?:^|; *)__Host-ypplayer=([0-9a-f]{32})(?:;|$)/
+        : /(?:^|; *)ypplayer=([0-9a-f]{32})(?:;|$)/;
+      const sid = pattern.exec(req.headers.cookie || '')?.[1];
       let me =
         sid &&
         get('SELECT id,name,avatar,code FROM people WHERE token=?', hash(sid));
@@ -428,21 +469,26 @@ export function platform({
           me.avatar,
           me.code,
         );
-        res.setHeader(
-          'Set-Cookie',
-          'ypplayer=' +
-            val +
-            '; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000',
-        );
+        setPlayer(res, val);
       }
       ok(me, '请刷新页面，允许保存访客身份。', 403);
       if (req.method === 'GET') {
-        if (path === '/api/boot')
+        if (path === '/api/boot') {
+          const [page, target] = String(
+            req.headers['x-yipai-page'] || '',
+          ).split('/');
+          let initial;
+          if (page === 'entry') initial = arena.preview(me.id, target);
+          if (page === 'race') initial = arena.detail(target, me.id);
           return json({
             ...boot(me),
-            canCompose: h === loop,
+            initial,
+            canCompose: localHost,
+            canPair: !!cloud || localHost,
+            cloud: !!cloud,
             job: jobs.get(me.id)?.status,
           });
+        }
         if (path.startsWith('/api/race/'))
           return json(arena.detail(path.slice(10), me.id));
         if (path.startsWith('/api/entry/'))
@@ -464,15 +510,22 @@ export function platform({
       }
       ok(
         req.method === 'POST' &&
-          req.headers.origin === 'http://' + h &&
+          req.headers.origin === (cloud ? cloud.origin : 'http://' + h) &&
           req.headers['content-type'] === 'application/json',
         '请从一拍页面进行操作。',
         403,
       );
       const b = await body(req);
+      if (cloud && path === '/api/recovery')
+        return json(transaction(() => recovery.issue(me.id)));
+      if (cloud && path === '/api/recover') {
+        const session = transaction(() => recovery.redeem(b.code));
+        setPlayer(res, session);
+        return json({ ok: true });
+      }
       if (['/api/pair', '/api/unpair', '/api/prepare'].includes(path))
         ok(
-          h === loop && req.socket.localAddress === '127.0.0.1',
+          localHost || (cloud && path !== '/api/prepare'),
           '请从主机管理 Agent',
           403,
         );
@@ -481,7 +534,7 @@ export function platform({
         path === '/api/stop' ||
         path === '/api/received'
       ) {
-        ok(h === loop, '只允许在主机使用创作助手。', 403);
+        ok(localHost, '只允许在主机使用创作助手。', 403);
         const prev = jobs.get(me.id);
         if (path !== '/api/compose') {
           if (path === '/api/stop') prev?.controller.abort();
@@ -544,6 +597,20 @@ export function platform({
         }
         return json({ ready: true });
       }
+      if (cloud && path === '/api/race/share') {
+        const race = transaction(() => {
+          const id =
+            b.id || handle('race/create', { ...b.create, friends: [] }, me).id;
+          arena.command(me.id, 'link', { id });
+          return arena.detail(id, me.id);
+        });
+        const url = cloud.origin + '/#/entry/' + race.access;
+        return json({
+          url,
+          race,
+          qr: await qr.toDataURL(url, { margin: 3, width: 360 }),
+        });
+      }
       if (path === '/api/link') {
         const link = String(b.path);
         ok(/^#\/(r|f|g|entry)\/[a-zA-Z0-9]+$/.test(link), '无效的链接');
@@ -563,8 +630,10 @@ export function platform({
           );
         if (data[1] === 'g') game(data[2]);
         if (data[1] === 'f') ok(me.code === data[2]);
-        const target = b.wifi ? await openNetwork() : h;
-        const url = 'http://' + target + '/' + link;
+        const origin = cloud
+          ? cloud.origin
+          : 'http://' + (b.wifi ? await openNetwork() : h);
+        const url = origin + '/' + link;
         return json({
           url,
           qr: await qr.toDataURL(url, { margin: 2, width: 320 }),
@@ -614,5 +683,8 @@ export function platform({
 }
 if (process.argv[1] === fileURLToPath(import.meta.url))
   console.log(
-    await platform({ port: Number(process.env.PORT) || 54808 }).start(),
+    await platform({
+      port: Number(process.env.PORT) || 54808,
+      publicOrigin: process.env.YIPAI_ORIGIN || '',
+    }).start(),
   );

@@ -5,7 +5,7 @@ import { app, $, ic, esc, b, img, toast } from './ui.mjs';
 import { tones, rules, score, topic, bots } from './shared/rules.mjs';
 import { place } from './shared/place.mjs';
 import { sparks } from './sparks.mjs';
-const bay = await fetch('/bay.json').then((r) => r.json());
+import bay from './shared/bay.mjs';
 const loc = (p) => bay.locations[place(p, bay)].name;
 const second = (t) => (t / 1000).toFixed(3) + ' 秒';
 let dispose = () => {};
