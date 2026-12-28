@@ -6,3 +6,6 @@ test-results/
 /shots/
 .env
 
+*.sqlite*
+*.key
+.env.*

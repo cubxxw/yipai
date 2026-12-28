@@ -1,6 +1,6 @@
 {
   "name": "yipai-play",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,13 +9,18 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
-    "check:browser": "node scripts/browser.mjs"
+    "check:browser": "node scripts/browser.mjs && node scripts/duels.mjs"
   },
   "dependencies": {
-    "qrcode": "1.5.4"
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "qrcode": "1.5.4",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "prettier": "3.6.2",
-    "playwright-core": "1.56.1"
-  }
+    "playwright-core": "1.56.1",
+    "prettier": "3.6.2"
+  },
+  "license": "MIT",
+  "description": "一拍 · 和朋友、个人 Agent 一起玩",
+  "repository": "github:cubxxw/yipai"
 }

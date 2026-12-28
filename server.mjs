@@ -1,3 +1,8 @@
+import { introductions } from './lib/introductions.mjs';
+import { matchService } from './lib/matches.mjs';
+import { dayKey, metrics } from './public/shared/registry.mjs';
+import { agentService, agentCard } from './lib/agents.mjs';
+import { prepareQuestion } from './agent.mjs';
 import { generate } from './agent.mjs';
 import { createServer } from 'node:http';
 import { readFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
@@ -9,9 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
 import qr from 'qrcode';
 import {
   catalog,
-  answer,
   validate,
-  bots,
   requireOK as ok,
   line,
 } from './public/shared/rules.mjs';
@@ -52,6 +55,7 @@ export function platform({
     join(homedir(), 'Library', 'Application Support', 'Yipai'),
   localOnly = false,
   composer = generate,
+  questioner = prepareQuestion,
 } = {}) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(dir, 'play.sqlite'));
@@ -68,7 +72,8 @@ export function platform({
   const get = (q, ...args) => db.prepare(q).get(...args),
     all = (q, ...args) => db.prepare(q).all(...args),
     run = (q, ...args) => db.prepare(q).run(...args);
-  const jobs = new Map();
+  const jobs = new Map(),
+    predictions = new Map();
   let lan = '',
     exposed,
     opening;
@@ -93,41 +98,49 @@ export function platform({
       author: user(r.owner).name,
     };
   }
-  const room = (id) => get('SELECT * FROM rooms WHERE id=?', id);
-  const joined = (id, u) =>
-    get('SELECT * FROM turns WHERE room=? AND player=?', id, u);
-  function view(r, u, full = true) {
-    ok(r && r.state !== 'cancel', '这局已经撤回或不存在。', 404);
-    const turns = all(
-      'SELECT * FROM turns WHERE room=? ORDER BY played,rowid',
-      r.id,
-    );
-    const mine = turns.find((x) => x.player === u);
-    ok(
-      mine || ((!r.recip || u === r.recip) && r.state === 'open'),
-      '这局已有搭档，试试自己开一局。',
-      403,
-    );
-    const g = parse(r.snapshot),
-      meta = parse(r.params);
-    const result = !!mine && r.state !== 'open';
-    const players = turns.map((x) => ({
-      ...ident(user(x.player)),
-      ...(full && (result || x.player === u) ? { answer: parse(x.value) } : {}),
-    }));
-    if (result && full) players.push(...(meta.cpu || []));
-    return {
-      id: r.id,
-      owner: r.owner,
-      capacity: r.capacity,
-      state: r.state,
-      updated: r.updated,
-      played: !!mine,
-      players,
-      recipient: r.recip ? ident(user(r.recip)) : null,
-      game: full ? g : { title: g.title, id: g.id, kind: g.kind },
-      params: full ? { q: meta.q, targets: meta.targets } : undefined,
-    };
+  const matches = matchService({
+    get,
+    all,
+    run,
+    game,
+    user,
+    ident,
+    linked,
+    key,
+  });
+  const { view, room } = matches;
+  const agents = agentService({
+    db,
+    get,
+    run,
+    all,
+    key,
+    hash,
+    matches,
+    save: (uid, definition) => handle('save', { definition }, { id: uid }),
+  });
+  const intros = introductions({ db, get, run, matches, user, ident });
+  function transaction(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  async function body(req) {
+    req.setEncoding('utf8');
+    let str = '';
+    for await (const chunk of req) {
+      str += chunk;
+      ok(str.length < 36000, '内容太长了');
+    }
+    const data = parse(str);
+    ok(data && typeof data === 'object' && !Array.isArray(data));
+    return data;
   }
   function boot(me) {
     const list = all(
@@ -166,7 +179,19 @@ export function platform({
       me.id,
     );
     const feed = rows.map((r) => view(r, me.id, false));
-    return { me, list, hot, likes, edges, mine, feed };
+    return {
+      me,
+      list,
+      hot,
+      likes,
+      edges,
+      mine,
+      feed,
+      day: dayKey(),
+      intro: intros.status(me.id),
+      card: agents.current(me.id),
+      agent: agents.link(me.id) || null,
+    };
   }
   function handle(action, b, me) {
     const uid = me.id,
@@ -209,6 +234,11 @@ export function platform({
           );
         else if (edge.b === uid)
           run('UPDATE connections SET accepted=1 WHERE id=?', edge.id);
+        if (
+          intros.status(uid)?.peer?.id === p.id &&
+          (b.remove || linked(uid, p.id)?.accepted)
+        )
+          intros.leave(uid);
         return { ok: true };
       }
       case 'save': {
@@ -250,102 +280,25 @@ export function platform({
         run('UPDATE games SET live=NULL WHERE id=?', id);
         return { ok: true };
       }
-      case 'play':
-      case 'invite': {
-        const stamp = line(b.stamp, 64);
-        const old = get(
-          'SELECT * FROM rooms WHERE owner=? AND stamp=?',
-          uid,
-          stamp,
-        );
-        if (old) return view(old, uid);
-        const solo = action === 'play';
-        let g, meta, value;
-        if (solo) {
-          g = game(id);
-          ok(b.version === g.version, '新版本已发布，请重新开局。');
-          const q = Number(b.params?.q);
-          ok(Number.isInteger(q) && q >= 0 && q <= 5, '题目已失效');
-          if (g.kind === 'know' && g.config.theme !== -1)
-            ok(q === g.config.theme);
-          const targets = g.kind === 'seek' ? b.params.targets : [];
-          ok(
-            Array.isArray(targets) &&
-              targets.length === (g.config.count || 0) &&
-              targets.every(
-                (p) =>
-                  Array.isArray(p) &&
-                  p.length === 2 &&
-                  p.every((x) => Number.isFinite(x) && x >= 0 && x <= 1),
-              ),
-          );
-          meta = { q, targets, cpu: bots(g) };
-          value = answer(g, b.answer);
-        } else {
-          const original = room(id),
-            turn = joined(id, uid);
-          ok(
-            turn && original && ['solo', 'done'].includes(original.state),
-            '先完成自己的回合。',
-          );
-          g = parse(original.snapshot);
-          const previous = parse(original.params);
-          meta = { q: previous.q, targets: previous.targets };
-          value = parse(turn.value);
-        }
-        const recipient = !solo && b.to ? String(b.to) : null;
-        if (recipient) ok(linked(uid, recipient)?.accepted, '请先成为好友。');
-        const capacity = solo
-          ? 1
-          : g.kind === 'number' && b.three && !recipient
-            ? 3
-            : 2;
-        if (!solo && capacity === 2 && g.kind === 'number')
-          meta.cpu = bots(g).slice(0, 1);
-        const rid = key();
-        run(
-          'INSERT INTO rooms VALUES(?,?,?,?,?,?,?,?,?,?)',
-          rid,
-          uid,
-          recipient,
-          capacity,
-          solo ? 'solo' : 'open',
-          g.id,
-          pack(g),
-          pack(meta),
-          n,
-          stamp,
-        );
-        run('INSERT INTO turns VALUES(?,?,?,?)', rid, uid, pack(value), n);
-        return view(room(rid), uid);
-      }
-      case 'join': {
-        const r = room(id);
-        ok(r && r.state !== 'cancel', '这局已被撤回。', 404);
-        if (joined(id, uid)) return view(r, uid);
-        view(r, uid);
-        ok(r.state === 'open', '这局已经结束。');
-        const g = parse(r.snapshot);
-        const a = answer(g, b.answer);
-        run('INSERT INTO turns VALUES(?,?,?,?)', id, uid, pack(a), n);
-        const count = get('SELECT count(*) AS n FROM turns WHERE room=?', id).n;
-        run(
-          'UPDATE rooms SET updated=?,state=? WHERE id=?',
-          n,
-          count >= r.capacity ? 'done' : 'open',
-          id,
-        );
-        return view(room(id), uid);
-      }
-      case 'cancel': {
-        const r = room(id);
-        ok(
-          r && r.owner === uid && r.state === 'open',
-          '无法撤回已完成的对局。',
-        );
-        run("UPDATE rooms SET state='cancel' WHERE id=?", id);
+      case 'seek':
+        return intros.seek(uid, id);
+      case 'leave':
+        intros.leave(uid);
         return { ok: true };
-      }
+      case 'pair':
+        return agents.register(uid, b.name);
+      case 'unpair':
+        agents.disconnect(uid);
+        return { ok: true };
+      case 'delegate':
+        return agents.assign(uid, b);
+      case 'pick':
+        return agents.play(uid, b, n);
+      case 'play':
+      case 'invite':
+      case 'join':
+      case 'cancel':
+        return matches.act(action, b, uid, n);
       default:
         ok(false, '未知动作', 404);
     }
@@ -409,6 +362,27 @@ export function platform({
         );
         return send(200, type, readFileSync(f));
       }
+      if (path.startsWith('/api/agent/v1/')) {
+        ok(
+          h === loop &&
+            req.socket.localAddress === '127.0.0.1' &&
+            req.method === 'POST' &&
+            !req.headers.origin &&
+            req.headers['content-type'] === 'application/json',
+          '仅支持本机 Agent',
+          403,
+        );
+        const token = /^Bearer ([a-f0-9]{64})$/.exec(
+          req.headers.authorization || '',
+        )?.[1];
+        ok(token, '请先连接', 403);
+        const input = await body(req);
+        return json(
+          transaction(() =>
+            agents.invoke(token, path.slice('/api/agent/v1/'.length), input),
+          ),
+        );
+      }
       const sid = /(?:^|; )ypplayer=([0-9a-f]{32})(?:;|$)/.exec(
         req.headers.cookie || '',
       )?.[1];
@@ -448,6 +422,12 @@ export function platform({
           });
         if (path.startsWith('/api/room/'))
           return json(view(room(path.slice(10)), me.id));
+        if (path.startsWith('/api/value/')) {
+          const metric = path.slice('/api/value/'.length);
+          ok(Object.hasOwn(metrics, metric), '未知指标');
+          const day = dayKey();
+          return json({ day, previous: matches.lastValue(me.id, day, metric) });
+        }
         if (path.startsWith('/api/person/')) {
           const p = get('SELECT * FROM people WHERE code=?', path.slice(12));
           ok(p, '好友码失效', 404);
@@ -462,13 +442,13 @@ export function platform({
         '请从一拍页面进行操作。',
         403,
       );
-      req.setEncoding('utf8');
-      let str = '';
-      for await (const chunk of req) {
-        str += chunk;
-        ok(str.length < 36000, '内容太长了');
-      }
-      const b = parse(str);
+      const b = await body(req);
+      if (['/api/pair', '/api/unpair', '/api/prepare'].includes(path))
+        ok(
+          h === loop && req.socket.localAddress === '127.0.0.1',
+          '请从主机管理 Agent',
+          403,
+        );
       if (
         path === '/api/compose' ||
         path === '/api/stop' ||
@@ -512,6 +492,31 @@ export function platform({
           });
         return json(job.status);
       }
+      if (path === '/api/prepare') {
+        let job = predictions.get(me.id);
+        if (!job) {
+          const controller = new AbortController();
+          const promise = Promise.resolve()
+            .then(() => questioner(controller.signal))
+            .then((raw) => {
+              ok(!controller.signal.aborted);
+              const card = agentCard(raw);
+              agents.put(me.id, 'codex', 'Codex', card);
+            })
+            .finally(() => predictions.delete(me.id));
+          job = { controller, promise };
+          predictions.set(me.id, job);
+        }
+        try {
+          await job.promise;
+        } catch {
+          return json(
+            { error: '出题未完成，请检查本机 Codex 登录或稍后重试。' },
+            503,
+          );
+        }
+        return json({ ready: true });
+      }
       if (path === '/api/link') {
         const link = String(b.path);
         ok(/^#\/(r|f|g)\/[a-zA-Z0-9]+$/.test(link), '无效的链接');
@@ -532,15 +537,7 @@ export function platform({
           qr: await qr.toDataURL(url, { margin: 2, width: 320 }),
         });
       }
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        const out = handle(path.slice(5), b, me);
-        db.exec('COMMIT');
-        json(out);
-      } catch (e) {
-        db.exec('ROLLBACK');
-        throw e;
-      }
+      return json(transaction(() => handle(path.slice(5), b, me)));
     } catch (e) {
       if (!e.status) console.error(e.message);
       json(
@@ -557,7 +554,8 @@ export function platform({
         srv.listen(port, '127.0.0.1', () => done('http://' + loop));
       }),
     close: () => {
-      for (const j of jobs.values()) j.controller.abort();
+      for (const j of [...jobs.values(), ...predictions.values()])
+        j.controller.abort();
       srv.close();
       exposed?.close();
       db.close();

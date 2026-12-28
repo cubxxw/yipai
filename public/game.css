@@ -63,7 +63,6 @@
 .night,
 .lightbox,
 .receipt,
-.dial,
 .burst,
 .ask {
   position: relative;
@@ -83,7 +82,6 @@
 }
 .harbor,
 .night,
-.dial,
 .lightbox canvas,
 button.choice,
 .card {
@@ -93,8 +91,7 @@ button.choice,
   -webkit-touch-callout: none;
 }
 .harbor:active,
-.night:active,
-.dial:active {
+.night:active {
   transform: none;
 }
 .harbor h2,
@@ -379,63 +376,6 @@ button.choice,
 .clock .playbox,
 .seek.end .playbox {
   background: radial-gradient(circle at 50% 38%, #272e68, #10122a 65%);
-}
-.dial {
-  gap: 5%;
-}
-.dial p {
-  font-size: 6cqw;
-  color: #fff;
-  line-height: 1;
-}
-.dial p b {
-  color: var(--y);
-  font-size: 8cqw;
-}
-.watch {
-  border-radius: 50%;
-  width: min(73cqw, 41cqh);
-  aspect-ratio: 1;
-  display: grid;
-  place-content: center;
-  position: relative;
-  background: radial-gradient(#1d2240, #0a1036);
-  border: 2px solid #c8ceff37;
-  box-shadow: 0 0 76px #6898ff4f;
-}
-.watch:after {
-  content: '';
-  position: absolute;
-  inset: 2%;
-  border-radius: 50%;
-  background: repeating-conic-gradient(#adbafa 0 1deg, transparent 1.1deg 6deg);
-  mask-image: radial-gradient(transparent 63%, #000 64%);
-}
-.watch strong {
-  font-size: min(17cqw, 9cqh);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.05em;
-}
-.watch small {
-  letter-spacing: 0.36em;
-  font-size: 3cqw;
-  color: #acbadf;
-}
-.ticking .watch {
-  border-color: var(--y);
-}
-.dial span {
-  border-radius: 100px;
-  color: #191007;
-  background: var(--y);
-  font-size: 5cqw;
-  font-weight: bold;
-  padding: 0.7em 2em;
-}
-.dial em {
-  font-size: 3.6cqw;
-  font-style: normal;
-  color: #b8bbd6;
 }
 .receipt {
   justify-content: flex-start;

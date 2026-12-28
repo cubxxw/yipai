@@ -60,8 +60,8 @@ try {
     [b, 'tablet'],
     [c, 'desktop'],
   ]) {
-    await go(p, '', '.hero');
-    assert.equal(await p.locator('.tile').count(), 6);
+    await go(p, '', '.featured [data-pick]');
+    assert.equal(await p.locator('.tile').count(), 4);
     await shot(p, name);
   }
   await a.locator('.create').click();
@@ -90,6 +90,7 @@ try {
     await shot(a, 'sequel');
   } else {
     await act(a, 'manual');
+    await act(a, 'template:number');
     await visible(a, '.form');
     await shot(a, 'edit');
     await a.fill('#title', '想得一样');
@@ -136,7 +137,8 @@ try {
     for (const [k, t] of [
       ['know', '.choice'],
       ['story', '.stage'],
-      ['clock', '.dial'],
+      ['clock', '.timepad'],
+      ['steps', '.measure input'],
       ['number', '.card'],
       ['fire', '.lightbox canvas'],
       ['seek', '.night'],
@@ -145,13 +147,15 @@ try {
       await shot(a, k);
       if (k === 'know') {
         await a.locator(t).first().click();
-        await a.locator(t).last().click();
+      }
+      if (k === 'steps') {
+        await a.locator(t).fill('8750');
+        await a.locator('.measure button').click();
       }
       if (k === 'number') await a.locator(t).first().click();
       if (k === 'story') await a.locator('[data-choice]').first().click();
       if (k === 'clock') {
-        await a.locator(t).click();
-        await a.locator(t).click();
+        await a.locator(t).click({ delay: 330 });
       }
       if (k === 'fire') {
         await a.mouse.move(122, 339);
@@ -218,7 +222,7 @@ try {
     await visible(a, '[data-a=copy]');
     await act(a, 'close');
     await a.setViewportSize({ width: 320, height: 568 });
-    await go(a, '', '.hero');
+    await go(a, '', '.featured [data-pick]');
     await shot(a, 'small');
   }
   assert.deepEqual(errors, []);

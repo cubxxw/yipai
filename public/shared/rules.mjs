@@ -1,49 +1,14 @@
-import { nightTrain, story, ending, autoPlay } from './story.mjs';
+import { story, ending, autoPlay } from './story.mjs';
 import { topics } from './topics.mjs';
-export const catalog = [
-  [
-    'number',
-    '别撞号',
-    '选最大的数，别和别人撞上。',
-    { numbers: [1, 3, 5], rule: 'solo' },
-  ],
-  [
-    'know',
-    '就知道',
-    '先选自己喜欢的，再猜朋友的。',
-    { theme: -1, prompt: '', a: '', b: '' },
-  ],
-  ['clock', '差一秒', '数字消失后，凭直觉按停。', { seconds: 3, visible: 0.8 }],
-  [
-    'fire',
-    '一笔烟花',
-    '画一笔，点亮朋友的夜空。',
-    { tone: '金橙', prompt: '画一朵烟花，送给谁？' },
-  ],
-  [
-    'meet',
-    '今晚见面',
-    '在同一片海边，你们会在哪里碰面？',
-    { prompt: '今晚见面，你在哪儿等我？', range: 16 },
-  ],
-  ['story', '末班车', '广播里的朋友，值得相信吗？', nightTrain],
-  [
-    'seek',
-    '摸黑寻星',
-    '跟着金光，找到藏起来的星星。',
-    { radius: 10, count: 3 },
-  ],
-].map(([kind, title, desc, config]) => ({
-  id: kind,
-  kind,
-  title,
-  desc,
-  config,
-  official: true,
-  author: '一拍官方',
-  version: 1,
-}));
-export const base = (id) => catalog.find((x) => x.kind === id);
+import {
+  catalog,
+  base,
+  isGuess,
+  metrics,
+  reading,
+  dayKey,
+} from './registry.mjs';
+export { catalog, base } from './registry.mjs';
 export const rules = {
   solo: '只有独选才得分',
   team: '两人撞号也得分',
@@ -82,9 +47,16 @@ export function validate(raw) {
     requireOK(Object.hasOwn(obj, val), '请从已有选项里选择');
     return val;
   };
+  requireOK(c && typeof c === 'object', '请填写玩法配置');
   let config = {};
   if (kind === 'story') config = story(c, requireOK, line);
-  else if (kind === 'number') {
+  else if (kind === 'steps') {
+    requireOK(
+      typeof c.metric === 'string' && Object.hasOwn(metrics, c.metric),
+      '请选择有效指标',
+    );
+    config = { metric: c.metric };
+  } else if (kind === 'number') {
     requireOK(
       Array.isArray(c.numbers) &&
         c.numbers.length === 3 &&
@@ -97,7 +69,8 @@ export function validate(raw) {
     };
   } else if (kind === 'know') {
     config = {
-      theme: num(c.theme, -1, 5),
+      theme: num(c.theme, -1, topics.length - 1),
+      mode: 'guess',
       prompt: line(c.prompt || '', 32, 0),
       a: line(c.a || '', 8, 0),
       b: line(c.b || '', 8, 0),
@@ -128,7 +101,13 @@ const point = (a) =>
   Array.isArray(a) &&
   a.length === 2 &&
   a.every((n) => Number.isFinite(n) && n >= 0 && n <= 1);
-export function answer(g, a) {
+export function answer(g, a, role = 'owner') {
+  if (g.kind === 'steps') return reading(g, a, requireOK);
+  if (isGuess(g)) {
+    const key = role === 'owner' ? 'own' : 'guess';
+    requireOK([0, 1].includes(a?.[key]), '请选一张图');
+    return { [key]: a[key] };
+  }
   const k = g.kind;
   if (k === 'story') {
     requireOK(ending(g.config, a?.steps) >= 0, '请走到结局');
@@ -180,7 +159,8 @@ export function randomRound(g) {
     q:
       g.kind === 'know' && g.config.theme !== -1
         ? g.config.theme
-        : Math.floor(rand() * 6),
+        : Math.floor(rand() * topics.length),
+    ...(g.kind === 'steps' ? { day: dayKey() } : {}),
     targets:
       g.kind === 'seek'
         ? Array.from({ length: g.config.count }, () => [
@@ -201,6 +181,7 @@ export function bots(g) {
   if (g.kind === 'story') return [bot(1, autoPlay(g.config))];
   if (g.kind === 'number')
     return [1, 2].map((n) => bot(n, { pick: choice(g.config.numbers) }));
+  if (isGuess(g)) return [];
   if (g.kind === 'know')
     return [bot(1, { own: choice([0, 1]), guess: choice([0, 1]) })];
   if (g.kind === 'meet')

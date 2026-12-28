@@ -91,6 +91,10 @@ export function panel(t, html) {
 }
 export const close = () => {
   if (modal.open) modal.close();
+  $('#panel').replaceChildren();
+};
+modal.onclose = () => {
+  if (!modal.open) $('#panel').replaceChildren();
 };
 modal.onclick = (e) => {
   if (e.target === modal) close();

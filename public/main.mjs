@@ -1,3 +1,6 @@
+import { frontCard, agentAction } from './agent.mjs';
+import { isGuess, topicCount } from './shared/registry.mjs';
+import { offerLink } from './invites.mjs';
 import { ending } from './shared/story.mjs';
 import {
   app,
@@ -19,7 +22,7 @@ import {
   go,
   close,
 } from './ui.mjs';
-import { base, catalog, randomRound, rules } from './shared/rules.mjs';
+import { base, catalog, randomRound, rules, topic } from './shared/rules.mjs';
 import { play, result, stop, previewRound } from './play.mjs';
 import { editor, read, aiPanel, importAI, aiPrompt } from './studio.mjs';
 let state,
@@ -31,7 +34,9 @@ let state,
   preview = false,
   serial = 0,
   returnTo = '',
-  linkURL = '',
+  shareData = null,
+  replyTo = '',
+  opponent = null,
   previousQ = -1;
 const games = () => [...catalog, ...state.list];
 const game = (k) => games().find((g) => g.id === k);
@@ -65,6 +70,7 @@ const nav = (u, t) =>
         : '',
   );
 function layout(content, cls = '') {
+  if (route === '') cls = 'home';
   const me = state.me;
   const brand = link('', '<img src="art/logo.svg" alt="">一拍', 'logo');
   const n =
@@ -111,27 +117,11 @@ const cards = (arr) =>
     )
     .join('') +
   '</div>';
-function feature() {
-  const g = base('meet');
-  return (
-    '<div class="hero">' +
-    link(
-      'g/meet',
-      '<img src="' +
-        img('title-meet') +
-        '" alt="' +
-        g.title +
-        '"><p>同一片海，你们会在哪里碰面？</p><span class="primary">' +
-        ic('start') +
-        '马上玩</span>',
-      'banner',
-    ) +
-    '</div>'
-  );
-}
 function discover() {
   const home = route === '';
-  const list = home ? catalog.filter((x) => x.kind !== 'meet') : catalog;
+  const list = home
+    ? catalog.filter((x) => x.home && x.kind !== 'know')
+    : catalog;
   const community = state.list.length
     ? sub(
         '玩家创作',
@@ -141,6 +131,14 @@ function discover() {
       ) + cards(home ? state.list.slice(0, 6) : state.list)
     : '';
   const call = invites()[0];
+  const completed =
+    home &&
+    state.feed.find(
+      (x) =>
+        x.state === 'done' &&
+        x.owner === state.me.id &&
+        x.updated > Number(localStorage.getItem('yp-seen-' + state.me.id) || 0),
+    );
   const incoming =
     home && call
       ? link(
@@ -154,11 +152,35 @@ function discover() {
             ic('right'),
           'entry incoming',
         )
-      : '';
+      : completed
+        ? link(
+            'r/' + completed.id,
+            avatar(completed.players[1]) +
+              esc(completed.players[1].name) +
+              ' 已接招 · 看结果' +
+              ic('right'),
+            'entry incoming',
+          )
+        : home && state.intro?.peer
+          ? link(
+              'friends',
+              ic('star') +
+                '有人也选了「' +
+                esc(state.intro.label) +
+                '」' +
+                ic('right'),
+              'entry incoming',
+            )
+          : '';
   layout(
     incoming +
-      (home ? feature() : '') +
-      (route !== 'community' ? sub('一拍出品') + cards(list) : '') +
+      (home ? frontCard(state.card) : '') +
+      (route !== 'community'
+        ? sub(home ? '换个玩法' : '全部玩法') + cards(list)
+        : '') +
+      (home
+        ? link('official', '全部玩法' + ic('right'), 'allGames minor')
+        : '') +
       (route === 'community'
         ? community ||
           empty('这里还没有作品', link('create', '创作', 'primary'))
@@ -166,11 +188,14 @@ function discover() {
           ? community
           : ''),
   );
+  if (home) start(state.card.game, null, '', $('.featured'));
 }
 const who = (p) => (p.id === state.me.id ? '你' : p.name);
 const caption = (r) =>
   r.state === 'solo'
-    ? '个人练习'
+    ? r.game.kind === 'know'
+      ? '我的选择'
+      : '个人成绩'
     : r.players
         .map(who)
         .concat(r.recipient && r.state === 'open' ? [who(r.recipient)] : [])
@@ -224,8 +249,27 @@ function person(p, status = p.status) {
     '</div>'
   );
 }
+function encounter() {
+  const intro = state.intro;
+  if (!intro) return '';
+  return (
+    sub(
+      intro.peer
+        ? '你们都选了「' + intro.label + '」'
+        : '正在找也选了「' + intro.label + '」的人',
+      mini('leave', intro.peer ? '结束' : '退出'),
+    ) +
+    (intro.peer
+      ? person(intro.peer, byId(intro.peer.id)?.status)
+      : '<p>有人选中同一张图并加入后，会出现在这里。</p>')
+  );
+}
 function people() {
-  if (!state.edges.length && !state.feed.some((r) => r.state !== 'solo')) {
+  if (
+    !state.intro &&
+    !state.edges.length &&
+    !state.feed.some((r) => r.state !== 'solo')
+  ) {
     const code = state.me.code;
     layout(
       '<div class="inviteCard"><img src="' +
@@ -241,23 +285,30 @@ function people() {
     );
     return;
   }
-  const pending = state.edges.filter((x) => x.status !== 'friend'),
+  const pending = state.edges.filter(
+      (x) => x.status !== 'friend' && x.id !== state.intro?.peer?.id,
+    ),
     rooms = state.feed.filter((r) => r.state !== 'solo');
   layout(
     title('朋友', b('add', ic('add') + '加朋友', 'primary')) +
+      encounter() +
       (pending.length
         ? sub('好友申请') + pending.map((p) => person(p)).join('')
         : '') +
       (invites().length ? sub('轮到你了') + logs(invites()) : '') +
-      sub('我的朋友 · ' + friends().length) +
+      (friends().length || !state.intro
+        ? sub('我的朋友 · ' + friends().length)
+        : '') +
       (friends().length
         ? friends()
             .map((p) => person(p))
             .join('')
-        : empty(
-            '用好友码或面对面扫码，加上第一个朋友。',
-            b('add', '我的好友码', 'soft'),
-          )) +
+        : state.intro
+          ? ''
+          : empty(
+              '用好友码或面对面扫码，加上第一个朋友。',
+              b('add', '我的好友码', 'soft'),
+            )) +
       (rooms.some((r) => r.played)
         ? sub('一起玩过') + logs(rooms.filter((r) => r.played))
         : ''),
@@ -303,7 +354,13 @@ function mine() {
       state.feed.length +
       ' 局</p></div>' +
       symbol('profile', 'edit', '编辑资料') +
-      '</div><div class="tabs">' +
+      '</div>' +
+      b(
+        'agent',
+        ic('star') + '我的 Agent · ' + esc(state.agent?.name || '小拍'),
+        'soft full',
+      ) +
+      '<div class="tabs">' +
       tabs
         .map(([k, t]) =>
           link('mine' + (k ? '/' + k : ''), t, k === arg ? 'active' : ''),
@@ -339,8 +396,11 @@ function instructions() {
   const details = {
     story: '各自选择，等对方做完决定，就能看到你们一起写出的结局。',
     number: rules[c.rule] + '。牌面就是分值，三人同号都不得分。最高分赢。',
-    know: '先选自己最喜欢的，再猜对方喜欢的。两人都交卷后揭晓。',
-    clock: '点一下开始，在 ' + c.seconds + ' 秒时再点一下。谁离目标近谁赢。',
+    know: isGuess(g)
+      ? '点一张图揭晓预测。邀请朋友后，对方要先猜才能看到答案。'
+      : '先选自己喜欢的，再猜对方喜欢的。两人都交卷后揭晓。',
+    steps: '各自填写同一天的实际数值，数值大的人赢。只在双方提交后展示给对方。',
+    clock: '按住表盘或空格键，在 ' + c.seconds + ' 秒时松开。离目标越近越好。',
     seek: '按住画面，沿金光方向滑动。谁先摸到 ' + c.count + ' 颗星谁赢。',
     meet: '点一下你想等人的地方。两人都选完，就能看见彼此的落点。',
     fire: '按住夜空画一笔。朋友也画完，两朵烟花会一起绽放。',
@@ -401,41 +461,52 @@ const moreStory = () =>
   current.kind === 'story' && state.canCompose
     ? b('sequel', ic('star') + 'AI 续写', 'minor')
     : '';
-function start(g, r = null, to = '') {
+async function start(g, r = null, to = '', embedded = null) {
   if (!g) throw Error('找不到这个玩法，可能已下架。');
+  const card = !r && g.id === 'know' ? state.card : null;
+  if (card) g = card.game;
   current = g;
   room = r;
   toPlayer = to;
-  const params = r ? r.params : randomRound(g),
+  const params = r ? r.params : card ? { q: card.q } : randomRound(g),
     stamp = id(),
     epoch = serial;
   if (
     !r &&
+    !card &&
     g.kind === 'know' &&
     g.config.theme === -1 &&
     params.q === previousQ
   )
-    params.q = (params.q + 1) % 6;
+    params.q = (params.q + 1) % topicCount;
   if (g.kind === 'know') previousQ = params.q;
   let label = ['know', 'meet', 'number', 'story'].includes(g.kind)
     ? '练习局 · 电脑对手'
     : '个人挑战';
-  if (to) label = '先玩，再邀请 ' + byId(to).name;
+  if (isGuess(g)) label = card ? card.name + ' 已经猜好了' : '选好后，让朋友猜';
+  if (g.kind === 'clock' || g.kind === 'steps') label = '';
+  if (to) label = '先玩，再邀请 ' + (opponent || byId(to)).name;
+  let previous = r?.previous;
+  if (g.kind === 'steps' && !r) {
+    const entry = await request('value/' + g.config.metric);
+    if (epoch !== serial) return;
+    params.day = entry.day;
+    previous = entry.previous;
+  }
   if (r)
     label =
       r.players[0].name +
-      ' 邀你一起玩' +
+      (r.predicted ? ' 的 Agent 已经猜了' : ' 邀你一起玩') +
       (g.kind === 'number'
         ? r.capacity === 3
           ? ' · 三人局'
           : ' · 含一位电脑'
         : '');
-  play(
-    g,
-    params,
-    async (answer) => {
-      const response = r
-        ? await request('join', { id: r.id, answer })
+  const submit = async (answer) => {
+    const response = r
+      ? await request('join', { id: r.id, answer })
+      : card
+        ? await request('pick', { card: card.id, answer })
         : await request('play', {
             id: g.id,
             version: g.version,
@@ -443,24 +514,70 @@ function start(g, r = null, to = '') {
             answer,
             stamp,
           });
-      if (epoch !== serial) return;
-      history.replaceState(null, '', '#/r/' + response.id);
-      route = 'r';
-      arg = response.id;
-      showRoom(response);
-    },
-    { label },
-  );
+    if (epoch !== serial) return;
+    ++serial;
+    history.replaceState(null, '', '#/r/' + response.id);
+    route = 'r';
+    window.scrollTo(0, 0);
+    arg = response.id;
+    showRoom(response);
+  };
+  if (embedded) {
+    stop();
+    const controls = embedded.querySelectorAll('[data-pick]');
+    controls.forEach(
+      (button, own) =>
+        (button.onclick = async () => {
+          if (
+            embedded.getAttribute('aria-busy') === 'true' ||
+            !embedded.isConnected
+          )
+            return;
+          embedded.setAttribute('aria-busy', 'true');
+          try {
+            await submit({ own });
+          } catch (err) {
+            toast(err.message);
+            if (epoch === serial) embedded.removeAttribute('aria-busy');
+          }
+        }),
+    );
+    return;
+  }
+  play(g, params, submit, {
+    label,
+    opponent: r?.players[0].name,
+    previous,
+    targetMs: r?.targetMs,
+  });
+  if (r && isGuess(g) && state.agent) {
+    $('.blind').insertAdjacentHTML(
+      'beforeend',
+      b(
+        r.delegated ? 'recall' : 'delegate',
+        r.delegated
+          ? '等待 ' + esc(state.agent.name) + ' 接题 · 撤回委托'
+          : '让 ' + esc(state.agent.name) + ' 替我猜',
+        'minor',
+      ),
+    );
+  }
 }
 function showRoom(r) {
+  if (r.state === 'done' && r.owner === state.me.id) {
+    const key = 'yp-seen-' + state.me.id;
+    localStorage.setItem(
+      key,
+      Math.max(r.updated, Number(localStorage.getItem(key) || 0)),
+    );
+  }
   room = r;
   current = r.game;
   const uid = state.me.id,
     owner = r.owner === uid,
     g = r.game;
   if (!r.played) {
-    start(g, r);
-    return;
+    return start(g, r);
   }
   if (r.state === 'open') {
     stop();
@@ -482,9 +599,11 @@ function showRoom(r) {
         img(g.kind) +
         '"><h1>' +
         esc(g.title) +
-        '</h1><p>还差 ' +
-        n +
-        ' 人揭晓，回来随时看结果</p><div class="players">' +
+        '</h1><p>' +
+        (r.recipient
+          ? '等 ' + esc(r.recipient.name) + ' 接招'
+          : '还差 ' + n + ' 人揭晓') +
+        '，完成后自动更新。</p><div class="players">' +
         names +
         '</div>' +
         (canLink ? b('share:r/' + r.id, ic('share') + '邀请朋友') : '') +
@@ -492,6 +611,63 @@ function showRoom(r) {
         (owner ? b('cancel', '撤回本局', 'minor') : '') +
         '</div>',
       'narrow',
+    );
+    return;
+  }
+  if (g.kind === 'clock' || isGuess(g) || g.kind === 'steps') {
+    storyRound = r;
+    const done = r.state === 'done',
+      guess = isGuess(g);
+    const stranger = done && r.players.some((p) => p.id !== uid && !byId(p.id));
+    const target = toPlayer && (opponent || byId(toPlayer));
+    const send = target
+      ? b(
+          'invite:' + toPlayer,
+          (guess ? '请' : '邀请 ') + esc(target.name) + (guess ? '猜' : ''),
+          'primary',
+        )
+      : b(
+          'challenge',
+          ic('share') +
+            (guess
+              ? r.predicted
+                ? '请朋友和 Agent 比一比'
+                : '请朋友猜'
+              : '挑战朋友'),
+          'primary',
+        );
+    const replay = guess
+      ? '换一题'
+      : g.kind === 'steps'
+        ? '修改数值'
+        : '再试一次';
+    const main = done
+      ? b(
+          'rematch',
+          guess
+            ? owner
+              ? '再出一题'
+              : '换你出题'
+            : g.kind === 'steps'
+              ? '再开一局'
+              : '再比一次',
+        )
+      : send;
+    const more = done
+      ? (!guess ? b('challenge', '挑战朋友', 'minor') : '') +
+        (stranger ? b('connect', '加为好友', 'minor') : '')
+      : b('pass', '递给朋友', 'minor') + b('replay', replay, 'minor');
+    const meet =
+      r.canMeet && !state.intro
+        ? b('seek', '找同好', 'minor')
+        : r.canMeet
+          ? link('friends', '查看同好', 'minor')
+          : '';
+
+    result(
+      r,
+      uid,
+      '<div class="directActions">' + main + row(more + meet) + '</div>',
     );
     return;
   }
@@ -549,35 +725,9 @@ function challenge() {
   );
 }
 async function share(path, wifi = false) {
-  const local = location.hostname === '127.0.0.1' && !wifi;
-  const { url, qr } = await request('link', { path: '#/' + path, wifi });
-  linkURL = url;
-  panel(
-    path.startsWith('f/')
-      ? '分享好友码'
-      : path.startsWith('r/')
-        ? '邀请已就绪'
-        : '分享玩法',
-    (local
-      ? '<p>开启后，同一网络的人可访问大厅，直到服务退出。请在可信的 Wi-Fi 下使用。</p>' +
-        b('wifi:' + path, ic('group') + '开启同一 Wi-Fi 扫码', 'primary full')
-      : '<img class="qr" src="' +
-        qr +
-        '" alt="加入二维码"><p>用同一局域网的另一台设备扫码，保持电脑和服务在线。</p>') +
-      '<input aria-label="邀请链接" readonly ' +
-      (local ? 'hidden ' : '') +
-      'value="' +
-      esc(url) +
-      '">' +
-      b(
-        'copy',
-        ic('copy') + (local ? '复制本机链接' : '复制链接'),
-        (local ? 'soft' : 'primary') + ' full',
-      ) +
-      (!local && navigator.share
-        ? b('native', ic('share') + '系统分享', 'soft full')
-        : ''),
-  );
+  const epoch = serial;
+  const data = await offerLink(path, wifi, room, () => epoch === serial);
+  if (data && epoch === serial) shareData = data;
 }
 async function navigate() {
   const epoch = ++serial,
@@ -586,6 +736,8 @@ async function navigate() {
     returnTo = (old || '') + (arg ? '/' + arg : '');
   const [u, v, w] = location.hash.slice(2).split('/');
   route = u || '';
+  replyTo = '';
+  opponent = null;
   arg = v || '';
   room = null;
   current = null;
@@ -603,10 +755,10 @@ async function navigate() {
     else if (route === 'friends') people();
     else if (route === 'mine') mine();
     else if (route === 'g')
-      start(game(arg), null, byId(w)?.status === 'friend' ? w : '');
+      await start(game(arg), null, byId(w)?.status === 'friend' ? w : '');
     else if (route === 'r') {
       const r = await request('room/' + encodeURIComponent(arg));
-      if (epoch === serial) showRoom(r);
+      if (epoch === serial) await showRoom(r);
     } else if (route === 'f') {
       const p = await request('person/' + encodeURIComponent(arg));
       if (epoch !== serial) return;
@@ -616,9 +768,7 @@ async function navigate() {
       const existing =
         route === 'edit' ? state.mine.find((g) => g.id === arg) : null;
       if (route === 'edit' && !existing) throw Error('找不到你的草稿');
-      const source = existing
-        ? game(existing.base)
-        : game(arg) || base('number');
+      const source = existing ? game(existing.base) : game(arg) || base('know');
       const def = structuredClone(existing?.draft || source);
       if (!existing)
         def.title = arg
@@ -678,7 +828,7 @@ const renderEditor = () => {
         '</h1><div class="composer"><textarea rows="3" maxlength="800" aria-label="玩法想法" placeholder="' +
         (remix
           ? '比如，换个结局，让输的人赢回来'
-          : '比如，两个人合开一家只在深夜营业的猫咪旅馆……') +
+          : '比如，猜我周末想去海边还是山里') +
         '" id="idea"></textarea><div class="row between"><small>由本机 Codex 创作</small>' +
         b('compose', ic('start') + '生成试玩', 'primary') +
         '</div></div>' +
@@ -807,7 +957,12 @@ async function act(a, x, btn) {
               row(moreStory() + b('exitPass', '个人成绩', 'minor')),
           );
         },
-        { label: '轮到第二位朋友了', exit: 'exitPass' },
+        {
+          label: '轮到第二位朋友了',
+          exit: 'exitPass',
+          opponent: '先手',
+          targetMs: first.answer.ms,
+        },
       );
       return;
     }
@@ -862,12 +1017,64 @@ async function act(a, x, btn) {
                   row(moreStory()),
               );
             },
-            { label: '轮到第二位朋友了', exit: 'exitPass' },
+            {
+              label: '轮到第二位朋友了',
+              exit: 'exitPass',
+              opponent: '先手',
+              targetMs: first.ms,
+            },
           );
         },
         { label: '第一位先玩，再递给朋友', exit: 'exitPass' },
       );
       return;
+    }
+    case 'agent':
+    case 'pair':
+    case 'key':
+    case 'unpair':
+    case 'prepare':
+      return agentAction(
+        a,
+        state,
+        navigate,
+        () => (route === '' ? navigate() : go('')),
+        btn,
+      );
+    case 'seek': {
+      const label = topic(room.game, room.params.q).labels[
+        room.players[0].answer.own
+      ];
+      return panel(
+        '也有人选了「' + label + '」吗？',
+        '<p>让小拍在这台主机上找一位做出同样选择的人。双方都参加后，只互相展示昵称、头像和这次共同的选择。你可以在朋友页退出。</p>' +
+          b('joinSearch', '找同好', 'primary full'),
+      );
+    }
+    case 'joinSearch':
+      await request('seek', { id: room.id });
+      close();
+      return go('friends');
+    case 'leave':
+      await request('leave', {});
+      return navigate();
+    case 'recall':
+    case 'delegate': {
+      const rid = room.id;
+      await request('delegate', { id: rid, cancel: a === 'recall' });
+      if (room?.id === rid) {
+        await navigate();
+        if (a === 'delegate') toast('已放入 Agent 待办，请让它查看一拍。');
+      }
+      return;
+    }
+    case 'rematch': {
+      opponent = room.players.find((p) => p.id !== state.me.id && !p.bot);
+      replyTo = room.id;
+      state = await request('boot');
+      const g = game(current.id);
+      if (!g) throw Error('玩法已下架');
+      return start(g, null, opponent.id);
     }
     case 'challenge':
       return !friends().length && current.kind !== 'number'
@@ -882,6 +1089,10 @@ async function act(a, x, btn) {
           .join(''),
       );
     case 'replay':
+      if (replyTo && opponent) {
+        state = await request('boot');
+        return start(game(current.id), null, opponent.id);
+      }
       return go('g/' + current.id + (toPlayer ? '/' + toPlayer : ''));
     case 'invite': {
       const via = ['link', 'three'].includes(x);
@@ -889,6 +1100,7 @@ async function act(a, x, btn) {
         id: room.id,
         to: via ? null : x,
         three: x === 'three',
+        replyTo,
         stamp: (btn.dataset.stamp ??= id()),
       });
       close();
@@ -902,9 +1114,9 @@ async function act(a, x, btn) {
     case 'wifi':
       return share(x, a === 'wifi');
     case 'copy':
-      return copy(linkURL);
+      return copy(shareData.url);
     case 'native':
-      return navigator.share({ title: '一拍', url: linkURL });
+      return navigator.share(shareData);
     case 'cancel':
       return panel(
         '撤回这局？',
@@ -1093,14 +1305,28 @@ setInterval(async () => {
   const epoch = serial;
   updating = true;
   try {
-    if (route === 'r' && room?.state === 'open' && room.played) {
+    if ($('.timepad.held') || $('.featured[aria-busy=true]')) return;
+    if (
+      route === 'r' &&
+      room?.state === 'open' &&
+      (room.played || room.delegated)
+    ) {
       const r = await request('room/' + room.id);
-      if (epoch === serial && r.updated !== room.updated) showRoom(r);
+      if (
+        epoch === serial &&
+        room &&
+        (r.state !== room.state ||
+          r.updated !== room.updated ||
+          r.delegated !== room.delegated)
+      )
+        showRoom(r);
     } else if (['friends', '', 'community', 'mine'].includes(route)) {
       const data = await request('boot');
       if (
         epoch === serial &&
         !modal.open &&
+        !$('.timepad.held') &&
+        !$('.featured[aria-busy=true]') &&
         JSON.stringify(state) !== JSON.stringify(data)
       ) {
         state = data;

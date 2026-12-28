@@ -1,3 +1,5 @@
+import { interaction } from './games/index.mjs';
+import { elapsed } from './games/clock.mjs';
 import { ending } from './shared/story.mjs';
 import { app, $, ic, esc, b, img, toast } from './ui.mjs';
 import { tones, rules, score, topic, bots } from './shared/rules.mjs';
@@ -49,8 +51,14 @@ function frame(g, label, exit = 'exit', end = false) {
     '</header><div id="playbody"></div></div></section>';
   return $('#playbody');
 }
-export function play(g, params, complete, { label = '单人试玩', exit } = {}) {
-  const dom = frame(g, label, exit),
+export function play(
+  g,
+  params,
+  complete,
+  { label = '单人试玩', exit, embedded, opponent, previous, targetMs } = {},
+) {
+  if (embedded) stop();
+  const dom = embedded || frame(g, label, exit),
     c = g.config;
   let off = false,
     submitted = false,
@@ -62,11 +70,13 @@ export function play(g, params, complete, { label = '单人试玩', exit } = {})
   const finish = async (v) => {
     if (off || submitted) return;
     submitted = true;
+    dom.setAttribute('aria-busy', 'true');
     try {
       await complete(v);
     } catch (e) {
       if (!off) {
         submitted = false;
+        dom.removeAttribute('aria-busy');
         toast(e.message);
         dom.insertAdjacentHTML(
           'beforeend',
@@ -79,7 +89,19 @@ export function play(g, params, complete, { label = '单人试玩', exit } = {})
       }
     }
   };
-  if (g.kind === 'story') {
+  const extension = interaction(g);
+  if (extension) {
+    clean =
+      extension.play({
+        root: dom,
+        game: g,
+        params,
+        finish,
+        opponent,
+        previous,
+        targetMs,
+      }) || (() => {});
+  } else if (g.kind === 'story') {
     const steps = [];
     function scene(i) {
       const s = c.scenes[i];
@@ -174,38 +196,6 @@ export function play(g, params, complete, { label = '单人试玩', exit } = {})
         );
     }
     step();
-  } else if (g.kind === 'clock') {
-    dom.innerHTML =
-      '<button class="dial" aria-label="启动秒表"><p>停在 <b>' +
-      c.seconds.toFixed(2) +
-      '</b> 秒</p><div class="watch"><strong>0.00</strong><small>SECONDS</small></div><span>点一下开始</span><em>数字会在 ' +
-      c.visible +
-      ' 秒后隐去，再点一次停表</em></button>';
-    let start = null,
-      raf,
-      button = dom.querySelector('.dial'),
-      num = dom.querySelector('.watch strong');
-    function update() {
-      const dt = performance.now() - start;
-      num.textContent = dt < c.visible * 1000 ? (dt / 1000).toFixed(2) : '···';
-      if (dt < c.visible * 1000) raf = requestAnimationFrame(update);
-    }
-    button.onclick = () => {
-      if (start == null) {
-        start = performance.now();
-        button.classList.add('ticking');
-        button.querySelector('span').textContent = '凭直觉按停';
-        button.setAttribute('aria-label', '按停');
-        update();
-      } else {
-        cancelAnimationFrame(raf);
-        const ms = Math.round(performance.now() - start);
-        num.textContent = second(ms);
-        button.disabled = true;
-        finish({ ms });
-      }
-    };
-    clean = () => cancelAnimationFrame(raf);
   } else if (g.kind === 'meet') {
     dom.innerHTML =
       '<button class="harbor"><h2>' +
@@ -416,7 +406,9 @@ export function result(room, uid, controls) {
         ? '创作预览'
         : other?.bot
           ? '练习局 · 电脑对手'
-          : '个人成绩'
+          : room.predicted
+            ? 'Agent 已揭晓'
+            : '个人成绩'
       : '好友局 · 已揭晓';
   const d = frame(
     g,
@@ -428,6 +420,28 @@ export function result(room, uid, controls) {
     text = '',
     detail = '',
     after = () => {};
+  const extension = interaction(g);
+  if (extension) {
+    const { title, note, detail } = extension.receipt({
+      game: g,
+      room,
+      uid,
+      nick,
+      shared,
+      ordered: [mine, ...players.filter((p) => p !== mine)],
+    });
+    d.innerHTML =
+      '<div class="receipt instant"><div class="reason" role="status"><h2>' +
+      title +
+      '</h2><p>' +
+      note +
+      '</p></div>' +
+      detail +
+      '<div class="actions">' +
+      controls +
+      '</div></div>';
+    return;
+  }
   if (g.kind === 'story') {
     const indices = players.map((p) => ending(c, p.answer.steps));
     const outcome = c.payoffs[indices[0] * c.endings.length + indices[1]];
@@ -464,7 +478,7 @@ export function result(room, uid, controls) {
         ? '并列第一！'
         : wins[0].id === uid
           ? '你赢了！'
-          : '这次差一点';
+          : wins[0].name + '赢了 ' + (v - s[players.indexOf(mine)]) + ' 分';
     text = rules[c.rule];
     detail =
       '<div class="ranks">' +
@@ -515,26 +529,16 @@ export function result(room, uid, controls) {
         )
         .join('') +
       '</div>';
-  } else if (g.kind === 'clock' || g.kind === 'seek') {
-    const clock = g.kind === 'clock',
-      delta = (a) => (clock ? Math.abs(a.ms - c.seconds * 1000) : a.ms);
-    const n = delta(me);
-    h = other
-      ? n === delta(them)
+  } else if (g.kind === 'seek') {
+    const diff = (them?.ms ?? me.ms) - me.ms;
+    h = !other
+      ? '星星找齐了！'
+      : !diff
         ? '平手！'
-        : n < delta(them)
-          ? '你赢了！'
-          : '就差一点！'
-      : clock
-        ? n < 50
-          ? '神级手感！'
-          : n < 250
-            ? '差一点就中了！'
-            : '再试一次？'
-        : '星星找齐了！';
-    text = clock
-      ? '目标 ' + c.seconds + ' 秒，你差了 ' + second(n)
-      : '你点亮了 ' + c.count + ' 颗星';
+        : (shared ? '先手' : '你') +
+          (diff > 0 ? '快了 ' : '慢了 ') +
+          elapsed(Math.abs(diff));
+    text = '找到 ' + c.count + ' 颗星，用了 ' + second(me.ms);
     detail =
       '<div class="times">' +
       players
@@ -560,7 +564,7 @@ export function result(room, uid, controls) {
       ? '在这里碰面了！'
       : a === z
         ? bay.locations[a].same
-        : '隔着一片风景。';
+        : '你们选了不同的地方';
     text =
       '你在' +
       loc(me.pin) +
@@ -590,8 +594,7 @@ export function result(room, uid, controls) {
   }
   if (shared) {
     if (g.kind === 'number' && h === '这次差一点') h = '本局揭晓';
-    if (g.kind === 'clock' || g.kind === 'seek')
-      h = h === '平手！' ? h : h === '你赢了！' ? '先手赢了！' : '后手赢了！';
+
     if (g.kind !== 'story') {
       h = h
         .replace('你赢了', '先手赢了')

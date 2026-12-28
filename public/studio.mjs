@@ -1,3 +1,4 @@
+import { metrics } from './shared/registry.mjs';
 import { esc, $, b, ic, img, link, panel } from './ui.mjs';
 import { catalog, rules, tones, validate } from './shared/rules.mjs';
 import { topics } from './shared/topics.mjs';
@@ -44,6 +45,20 @@ const field = (t, h) => '<label>' + t + h + '</label>';
 const row = (...els) => '<div class="row">' + els.join('') + '</div>';
 function settings({ kind, config: c }) {
   switch (kind) {
+    case 'steps':
+      return field(
+        '昨天比什么',
+        select(
+          'metric',
+          c.metric,
+          Object.fromEntries(
+            Object.entries(metrics).map(([id, m]) => [
+              id,
+              m.name + '（' + m.unit + '）',
+            ]),
+          ),
+        ),
+      );
     case 'story':
       return (
         '<div class="script">' +
@@ -102,8 +117,8 @@ function settings({ kind, config: c }) {
         '<div class="fixed">' +
         field('你的问题', text('prompt', c.prompt, 32, '留空用原题')) +
         row(
-          field('左边', text('a', c.a, 8, '原选项')),
-          field('右边', text('b', c.b, 8, '原选项')),
+          field('第一项', text('a', c.a, 8, '原选项')),
+          field('第二项', text('b', c.b, 8, '原选项')),
         ) +
         '</div>'
       );
@@ -215,6 +230,7 @@ export function read() {
       o.text = val('out' + i);
     });
   }
+  if (kind === 'steps') c = { metric: val('metric') };
   if (kind === 'number')
     c = { rule: val('rule'), numbers: [0, 1, 2].map((i) => n('n' + i)) };
   if (kind === 'meet') c = { range: n('range'), prompt: val('prompt') };
@@ -236,6 +252,8 @@ export function aiPrompt() {
 }
 export function aiPanel(g) {
   const limits = {
+    steps:
+      'metric 必须从 steps 步数、walk 步行分钟、read 阅读分钟、sport 运动分钟中选一个。',
     story: '保持节点编号，改写所有台词、行动和结局，得分使用整数。',
     number:
       'numbers 为三个互异的 1 到 99 的整数，rule 取 ' +
@@ -275,3 +293,18 @@ export function importAI() {
   }
   return validate(d);
 }
+
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'metric') return;
+  const titles = {
+    steps: '昨天谁走得多',
+    read: '昨天谁读得久',
+    sport: '昨天谁运动得久',
+    walk: '昨天谁走得久',
+  };
+  if (Object.values(titles).includes($('#title').value))
+    $('.poster h2').textContent = $('#title').value = titles[e.target.value];
+  if ($('#desc') && $('#desc').value.includes('填同一天的'))
+    $('#desc').value =
+      '填同一天的' + metrics[e.target.value].name + '，直接比多少。';
+});
