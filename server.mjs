@@ -390,9 +390,16 @@ export function platform({
       if (path === '/healthz' && ['GET', 'HEAD'].includes(req.method))
         return json({
           ok: get('SELECT 1 AS ready').ready === 1,
-          version: '0.4.0',
+          version: '0.5.0',
         });
       if (!path.startsWith('/api/')) {
+        if (path === '/SKILL.md' && ['GET', 'HEAD'].includes(req.method)) {
+          return send(
+            200,
+            'text/markdown; charset=utf-8',
+            readFileSync(join(root, 'skills', 'yipai', 'SKILL.md')),
+          );
+        }
         const fname = path === '/' ? 'index.html' : path.slice(1);
         const type = {
           '.html': 'text/html;charset=utf-8',

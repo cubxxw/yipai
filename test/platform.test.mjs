@@ -200,7 +200,7 @@ async function connect(p, name, ctx) {
   );
   ctx.after(() => client.close());
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 13);
+  assert.equal(tools.length, 15);
   return async (tool, args = {}, error = false) => {
     const out = await client.callTool({
       name: 'yipai_' + tool,
@@ -573,3 +573,138 @@ test('agent event stream emits new records and corrected report versions only', 
   assert.equal(feed(arena)[0].type, 'report');
   assert.deepEqual(feed({ competitions: [], reports: [] }), []);
 });
+
+import { cycle } from '../lib/runner.mjs';
+test('personal agents sync totals, overtake, receive reports, and retry delivery without the UI', async (t) =>
+  simulated(t, async (at, restart) => {
+    at(30, 16, 0);
+    const a = await player(),
+      b = await player();
+    const alice = await connect(a, '甲助手', t),
+      bob = await connect(b, '乙助手', t);
+    const { id } = await a.request('race/create', {
+      kind: 'walk',
+      stamp: randomUUID(),
+    });
+    const { access } = await a.request('race/link', { id });
+    await a.request('race/track', { id, on: true });
+    assert.deepEqual((await alice('sync')).jobs[0].days, []);
+    await b.request('race/join', { id, access });
+    assert.equal((await bob('sync')).jobs.length, 0);
+    await b.request('race/track', { id, on: true });
+    const day = '2026-12-30';
+    const sample = (value, min = 0) => ({
+      id,
+      day,
+      kind: 'walk',
+      unit: '分钟',
+      value,
+      asOf: new Date(2026, 11, 30, 16, min).toISOString(),
+    });
+    const post = async (agent, ...readings) => agent('sync', { readings });
+    const first = await post(
+      alice,
+      sample(28),
+      { ...sample(2), unit: '公里' },
+      sample(12),
+    );
+    assert.deepEqual(
+      first.outcomes.map((r) => r.status),
+      ['written', 'rejected', 'rejected'],
+    );
+    assert.equal(first.jobs[0].score.missing, 1);
+    assert.equal(
+      (await post(alice, sample(28))).outcomes[0].status,
+      'unchanged',
+    );
+    await post(bob, sample(42));
+    assert.match((await alice('sync')).jobs[0].score.hint, /再走 15 分钟/);
+    at(30, 16, 12);
+    const later = await post(
+      alice,
+      sample(43, 10),
+      sample(42, 4),
+      sample(5, 11),
+    );
+    assert.deepEqual(
+      later.outcomes.map((r) => r.status),
+      ['written', 'stale', 'needs_correction'],
+    );
+    assert.equal(later.jobs[0].score.place, 1);
+    assert.equal(later.jobs[0].score.change, 1);
+    assert.equal(later.jobs[0].score.value, 43);
+    assert.equal((await bob('sync')).jobs[0].score.change, -1);
+    assert.equal(
+      (await alice('sync', { ids: [], readings: [sample(90, 11)] })).outcomes[0]
+        .status,
+      'rejected',
+    );
+    at(30, 20, 1);
+    server.tick();
+    const firstRun = await alice('sync');
+    assert.equal(firstRun.deliveries.length, 1);
+    const message = firstRun.deliveries[0];
+    assert.match(message.text, /领先 1 分钟/);
+    await a.request('race/read', {});
+    const broken = await cycle(alice, {
+      read: async () => {
+        throw Error('source offline');
+      },
+      deliver: async () => {
+        throw Error('offline');
+      },
+    });
+    assert.deepEqual(broken.faults, ['source', 'delivery']);
+    await restart();
+    const delivered = [];
+    const run = () =>
+      cycle(alice, {
+        read: async (context) => {
+          assert.deepEqual(Object.keys(context.jobs[0]).sort(), [
+            'days',
+            'id',
+            'kind',
+            'unit',
+          ]);
+          return [sample(43, 10)];
+        },
+        deliver: async (d) => {
+          delivered.push(d.key);
+        },
+      });
+    assert.equal((await run()).sent, 1);
+    assert.equal((await run()).sent, 0);
+    assert.deepEqual(delivered, [message.key]);
+    assert.equal((await bob('sync')).deliveries.length, 1);
+    at(31, 8, 1);
+    server.tick();
+    const next = await alice('sync');
+    assert.equal(next.deliveries.length, 1);
+    assert.match(next.jobs[0].previous.summary, /你赢了/);
+    const morning = next.deliveries[0];
+    await alice('ack', { keys: [morning.key] });
+    await post(bob, sample(55, 35));
+    const correction = (await alice('sync')).deliveries[0];
+    assert.equal(correction.corrected, true);
+    assert.match(correction.text, /落后 12 分钟/);
+    assert.deepEqual(
+      (await alice('ack', { keys: [morning.key] })).accepted,
+      [],
+    );
+    assert.equal((await alice('sync')).deliveries[0].key, correction.key);
+    await a.request('race/record', { id, day, value: 65, revision: 2 });
+    assert.equal(
+      (await post(alice, sample(99, 59))).outcomes[0].status,
+      'protected',
+    );
+    await a.request('race/track', { id, on: false });
+    const revoked = await post(alice, sample(88, 59));
+    assert.deepEqual(
+      [revoked.jobs, revoked.deliveries, revoked.outcomes[0].status],
+      [[], [], 'rejected'],
+    );
+    await a.request('race/track', { id, on: true });
+    assert.equal((await alice('sync')).deliveries.length, 0);
+    await a.request('race/end', { id });
+    assert.equal((await bob('sync')).jobs.length, 0);
+  }));

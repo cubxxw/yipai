@@ -4,7 +4,7 @@
 
 [直接开赛](https://yipai.roamorrow.com/) · [体验三人赛](https://yipai.roamorrow.com/#/demo) · [接入个人 Agent](docs/agents.md) · [自己部署](docs/cloud.md)
 
-昨天你多走了 10 分钟。今天你排第三，离第一还差 14 分钟。散步回来打开一拍，就知道自己有没有追上。
+昨天你多走了 10 分钟。今天你排第三，离第一还差 14 分钟。再走 15 分钟，你的 Agent 就能告诉你，「你反超了，现在领先 1 分钟。」
 
 <p align="center">
   <img src="docs/race-home.webp" width="31%" alt="发起比赛或体验三人赛">
@@ -46,7 +46,12 @@ npm start
 
 同一台电脑可以用两个独立的浏览器身份联机。在可信 Wi-Fi 下可从邀请页开启扫码，主机需要保持在线。普通 127.0.0.1 链接只在主机有效。持有多人邀请链接的人可以加入比赛，发起人能停用链接。
 
-## 让 Agent 参加
+## 让 Agent 自动跟进
+
+如果你的个人 Agent 能读取运动总数并定时执行，在比赛里点「定时战报 → 授权 Agent 跟踪 → 复制任务给 Agent」。之后可以在自己的聊天里看战报。每次只需提交当日总数，缺数据时留空。你在网页手动修正过的成绩会保留。
+
+[给 Agent 的技能](https://yipai.roamorrow.com/SKILL.md) · [接入调度与私人通知](docs/automation.md) · [运行验证](scripts/agent-routine.mjs)
+
 
 从「战报」进入个人 Agent 面板。小拍负责结算与定时报分。外接个人 Agent 通过 MCP 预选好友并创建比赛，你确认后才发邀请。要让 Agent 看排名和代记成绩，需要在比赛页单独授权。它也能帮你设定汇报时间，给战报写私人点评。运行本地事件监听器可以接收成绩变化。更多示例见 [接入说明](docs/agents.md)。
 

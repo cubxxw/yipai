@@ -8,6 +8,7 @@ import {
   id,
   panel,
   toast,
+  copy,
   close,
   go,
   $,
@@ -357,7 +358,7 @@ export function racePage(state, r) {
         '<span><strong>小拍 · ' +
         (settings ? '定时战报' : '已暂停') +
         '</strong><small>' +
-        esc(settings || '调整汇报时间') +
+        esc(r.tracking ? syncStatus(r) : settings || '调整汇报时间') +
         '</small></span>' +
         ic('right') +
         '</button>'
@@ -463,6 +464,25 @@ function chooseFriends(state, r) {
       (!names.length ? link('friends', '管理朋友', 'minor') : ''),
   );
 }
+function syncStatus(r) {
+  const checked = r.automation?.checked;
+  if (!checked) return '已授权，等待 Agent 首次同步';
+  const time = (t) =>
+    new Date(t).toLocaleString('zh-CN', {
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  return (
+    '上次检查 ' +
+    time(checked) +
+    (r.automation.synced
+      ? ' · 上次报分 ' + time(r.automation.synced)
+      : ' · 还没报分')
+  );
+}
 function planPanel(state, r) {
   panel(
     '定时战报',
@@ -491,9 +511,16 @@ function planPanel(state, r) {
         .join('') +
       btn('race-save', '保存时间') +
       (state.agent
-        ? '<p>授权 ' +
-          esc(state.agent.name) +
-          ' 查看本场排行和战报、调整你的汇报时间，并代记你本人的日总数。请只连接可信的 Agent。</p>' +
+        ? (r.tracking
+            ? '<strong>' +
+              esc(state.agent.name) +
+              ' · ' +
+              syncStatus(r) +
+              '</strong><p>把任务交给有数据和调度能力的 Agent，它可以每天替你记录，私下发来战报。</p>' +
+              b('race-task', '复制任务给 Agent', 'soft full')
+            : '<p>授权 ' +
+              esc(state.agent.name) +
+              ' 查看本场排行和战报、调整你的汇报时间，并代记你本人的日总数。请只连接可信的 Agent。</p>') +
           b(
             'race-track',
             r.tracking ? '停止 Agent 跟踪' : '授权 Agent 跟踪',
@@ -673,8 +700,28 @@ export async function raceAction(
       }));
       return update('plans', { plans });
     }
-    case 'track':
-      return update('track', { on: !r.tracking });
+    case 'task':
+      return copy(
+        '请用一拍的 yipai_sync（ids 仅传这一场）创建定期跟踪任务。比赛 ID（' +
+          code +
+          '）。根据已有授权数据同步本人日总数，缺数据时跳过。按计划把进度、赛果和更正私发给我，确认送达才用 yipai_ack。请检查调度是否真正运行，缺少权限或能力就说明。技能说明 ' +
+          (state.cloud
+            ? location.origin + '/SKILL.md'
+            : 'https://github.com/cubxxw/yipai/blob/main/skills/yipai/SKILL.md'),
+      );
+    case 'track': {
+      const on = !r.tracking;
+      await api('track', { id: code, on });
+      if (on) {
+        r.tracking = true;
+        r.automation = null;
+        planPanel(state, r);
+      } else {
+        close();
+        await refresh();
+      }
+      return;
+    }
     case 'social':
       return update('social', { on: !state.arena.social });
     case 'options':

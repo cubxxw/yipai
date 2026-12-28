@@ -22,7 +22,7 @@ node server.mjs
 
 ## 常驻、更新与恢复
 
-[服务模板](../ops/yipai.service)使用无登录权限的 yipai 用户，通过 /etc/yipai/app.env 读取域名、端口和时区。数据库归该用户所有。代码和运行时由管理员维护，位于 /opt/yipai/current 和 /opt/yipai/runtime。current 指向完整的版本目录，需保留服务入口 `server.mjs` 和 `agent.mjs`，打包时带上 `lib/` 与 `public/` 源文件、`dist/` 构建产物、`ops/` 运维文件以及包清单和运行时依赖。
+[服务模板](../ops/yipai.service)使用无登录权限的 yipai 用户，通过 /etc/yipai/app.env 读取域名、端口和时区。数据库归该用户所有。代码和运行时由管理员维护，位于 /opt/yipai/current 和 /opt/yipai/runtime。current 指向完整的版本目录，需保留服务入口 `server.mjs` 和 `agent.mjs`，打包时带上 `lib/` 与 `public/` 源文件及 `dist/` 构建产物。部署包还要包含 `ops/` 运维文件和 `skills/yipai/` 技能，以及包清单和运行时依赖。
 
 [隧道模板](../ops/yipai-tunnel.service)用独立的 yipai-tunnel 用户。请将仅供这一条隧道使用的配置和凭据放在 /etc/yipai/tunnel.yml 与 /etc/yipai/tunnel.json，通过 systemd LoadCredential 交给进程。模板中的可执行文件名为 node 和 cloudflared。
 
