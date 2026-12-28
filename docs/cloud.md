@@ -2,6 +2,10 @@
 
 [线上版](https://yipai.roamorrow.com/)使用一台持续运行的主机。比赛、好友和站内战报共享一个 SQLite 数据库。本机版与云端版的数据彼此独立。服务在浏览器退出后继续调度。
 
+## 房间大厅
+
+用安装微信开发者工具和 Chrome 的构建机运行 `npm ci`、`npm run mini:web`。把 `dist/wechat/web/` 生成的两份 HTML 和它们各自引用的脚本按原路径打入发布包，服务器还需要 `wechat/package.json` 和 `wechat/miniprogram/utils/week.js`。无需向服务器上传小程序本机项目文件、账号材料或编译器。普通云端首页检测到大厅产物后进入房间，已有带井号的比赛和邀请链接继续走原页面。不含大厅产物的安装保留比赛首页。
+
 ## 启动
 
 使用 Node.js 22.18 或更新版本。在独立目录安装依赖并打包。生产进程只需运行时依赖。下面的地址需要换成自己控制的域名。
@@ -22,7 +26,7 @@ node server.mjs
 
 ## 常驻、更新与恢复
 
-[服务模板](../ops/yipai.service)使用无登录权限的 yipai 用户，通过 /etc/yipai/app.env 读取域名、端口和时区。数据库归该用户所有。代码和运行时由管理员维护，位于 /opt/yipai/current 和 /opt/yipai/runtime。current 指向完整的版本目录，需保留服务入口 `server.mjs` 和 `agent.mjs`，打包时带上 `lib/` 与 `public/` 源文件及 `dist/` 构建产物。部署包还要包含 `ops/` 运维文件和 `skills/yipai/` 技能，以及包清单和运行时依赖。
+[服务模板](../ops/yipai.service)使用无登录权限的 yipai 用户，通过 /etc/yipai/app.env 读取域名、端口和时区。数据库归该用户所有。代码和运行时由管理员维护，位于 /opt/yipai/current 和 /opt/yipai/runtime。current 指向完整的版本目录，需保留服务入口 `server.mjs` 和 `agent.mjs`，打包时带上 `lib/`、`wechat/package.json`、`wechat/miniprogram/utils/week.js` 与 `public/` 源文件及 `dist/` 构建产物。部署包还要包含 `ops/` 运维文件和 `skills/yipai/` 技能，以及包清单和运行时依赖。
 
 [隧道模板](../ops/yipai-tunnel.service)用独立的 yipai-tunnel 用户。请将仅供这一条隧道使用的配置和凭据放在 /etc/yipai/tunnel.yml 与 /etc/yipai/tunnel.json，通过 systemd LoadCredential 交给进程。模板中的可执行文件名为 node 和 cloudflared。
 
@@ -35,3 +39,5 @@ node server.mjs
 浏览器通过[仅限当前主机的 Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)记住访客身份。找回码只显示一次，存储摘要。重新生成将替换旧码，使用后会切换到新浏览器。不要将找回码当作好友码。更换浏览器不会自动撤销已配对的个人 Agent，使用者可以在「我的 Agent」中断开。
 
 一拍仅需每天的总数。名次、成绩与战报保存在部署者的数据库里，部署者有管理权限。了解[每日赛的可见范围](architecture.md)后再邀请朋友。公开链接只展示比赛概况，确认加入后才能看排名。停用邀请链接能阻止后来者通过该链接加入，已加入的成员仍保留席位。
+
+微信入口默认不连接真实账号。启用条件、独立存储和 HTTPS 出站要求见[小程序工程说明](wechat-mini.md)。

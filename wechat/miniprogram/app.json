@@ -1,0 +1,13 @@
+{
+  "pages": ["pages/hall/index","pages/week/index","pages/table/index"],
+  "lazyCodeLoading": "requiredComponents",
+  "window": {
+    "navigationStyle": "custom",
+    "backgroundColor": "#091129",
+    "backgroundTextStyle": "light",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "一拍 · 和朋友一起玩"
+  },
+  "__usePrivacyCheck__": true,
+  "sitemapLocation": "sitemap.json"
+}

@@ -1,0 +1,24 @@
+page {
+  background: #091129;
+  color: #fffaf2;
+  font-family: -apple-system, "PingFang SC", sans-serif;
+}
+button {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border-radius: 0;
+}
+button::after {
+  border: 0;
+}
+button[disabled] {
+  opacity: 0.6;
+}
+view,
+button,
+text {
+  box-sizing: border-box;
+}

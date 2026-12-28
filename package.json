@@ -1,6 +1,6 @@
 {
   "name": "yipai-play",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,7 +10,11 @@
     "start": "node server.mjs",
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
-    "check:browser": "node scripts/browser.mjs && node scripts/duels.mjs && node scripts/races.mjs && node scripts/agent-routine.mjs && node scripts/weeks.mjs"
+    "check:browser": "node scripts/browser.mjs && node scripts/duels.mjs && node scripts/races.mjs && node scripts/agent-routine.mjs && node scripts/weeks.mjs",
+    "mini:prepare": "node scripts/mini-prepare.mjs",
+    "mini:build": "node scripts/mini-build.mjs",
+    "mini:web": "node scripts/mini-build.mjs && node scripts/mini-web.mjs && node scripts/hall-build.mjs",
+    "mini:check": "node scripts/mini-build.mjs --check"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

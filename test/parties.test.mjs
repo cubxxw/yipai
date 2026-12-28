@@ -1,0 +1,215 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { platform } from '../server.mjs';
+import { randomUUID } from 'node:crypto';
+
+test('rooms survive game changes, hold sealed choices and share the existing friend, Agent and league records', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'party-'));
+  const launch = () => platform({ port: 54866, dir, localOnly: true });
+  let server = launch();
+  try {
+    const url = await server.start();
+    async function call(path, payload, headers = {}, status = 200) {
+      const r = await fetch(url + '/api/' + path, {
+        method: payload ? 'POST' : 'GET',
+        headers: {
+          Connection: 'close',
+          'Content-Type': 'application/json',
+          ...headers,
+        },
+        body: payload ? JSON.stringify(payload) : undefined,
+      });
+      const d = await r.json();
+      assert.equal(
+        r.status,
+        status,
+        path + ' ' + (payload?.op || '') + ' ' + (d.error || ''),
+      );
+      return d;
+    }
+    async function web() {
+      const r = await fetch(url + '/api/hall');
+      await r.json();
+      const h = {
+        origin: url,
+        cookie: r.headers.get('set-cookie').split(';')[0],
+      };
+      return (b, status = 200, path = 'hall') => call(path, b, h, status);
+    }
+    const a = await web(),
+      b = await web(),
+      d = await web();
+    const { ticket } = await call('mini/guest', {});
+    const c = (body, status = 200) =>
+      call('mini/hall', body, { authorization: 'Bearer ' + ticket }, status);
+    const aa = await a({ op: 'home' }),
+      bb = await b({ op: 'home' });
+    assert.equal(aa.rooms.length, 0);
+    assert.equal(aa.edges.length, 0);
+    await a({ op: 'friend', code: bb.me.code });
+    assert.equal(
+      (await b({ op: 'friend', id: aa.me.id })).edges[0].status,
+      'friend',
+    );
+    const create = {
+      op: 'create',
+      stamp: randomUUID(),
+      friends: [bb.me.id],
+      game: 'clock',
+    };
+    const {
+      room: { id, code },
+    } = await a(create);
+    assert.equal((await a(create)).room.id, id);
+    assert.equal((await b({ op: 'home' })).invites.length, 1);
+    const preview = await c({ op: 'preview', code });
+    assert(!preview.room);
+    assert.equal(preview.preview.count, 1);
+    await b({ op: 'enter', id });
+    await c({ op: 'enter', code });
+    await d({ op: 'room', id }, 403);
+    const read = { op: 'room', id };
+    const first = { op: 'play', id, seq: 1, value: 3017 };
+    await a(first);
+    await a(first);
+    assert.equal((await c(read)).room.rows.length, 0);
+    await b({ ...first, value: 2970 });
+    const finish = (await c({ ...first, value: 3001 })).room;
+    assert.equal(finish.rows.length, 3);
+    assert.equal(finish.rows[0].note, '差 1 毫秒');
+    assert(finish.sealed);
+    await a({ ...first, value: 3002 }, 409);
+    await b(
+      { op: 'next', id, seq: 1, game: 'number', stamp: randomUUID() },
+      403,
+    );
+    const next = {
+      op: 'next',
+      id,
+      seq: 1,
+      game: 'custom',
+      question: '选哪个？',
+      a: '火车',
+      b: '飞机',
+      stamp: randomUUID(),
+    };
+    await a(next);
+    await a(next);
+    await c(first, 409);
+    await a({ ...first, seq: 2, value: 1 });
+    const hidden = (await b({ ...first, seq: 2, value: 0 })).room;
+    assert.equal(hidden.rows.length, 1);
+    assert.equal(hidden.rows[0].note, '已选好');
+    assert.equal(hidden.past.length, 1);
+    const end = (await c({ ...first, seq: 2, value: 1 })).room;
+    assert.equal(end.sealed, true);
+    assert.equal(end.rows[0].note, '猜中了');
+    await a({ ...next, game: 'number', seq: 2, stamp: randomUUID() });
+    await a({ ...first, seq: 3, value: 5 });
+    await b({ ...first, seq: 3, value: 5 });
+    const last = (await c({ ...first, seq: 3, value: 3 })).room;
+    assert.equal(last.rows[0].note, '3 分');
+    assert.equal(last.rows[1].note, '0 分');
+    const { room: daily } = await a({
+      ...next,
+      game: 'daily-walk',
+      seq: 3,
+      stamp: randomUUID(),
+    });
+    assert.equal(daily.daily.board.length, 1);
+    assert(!(await b(read)).room.daily.board);
+    await b({ op: 'enroll', id, seq: 4 });
+    await c({ op: 'enroll', id, seq: 4 });
+    const { code: pair, token } = await call('agent/v1/connect', {});
+    const agent = (op, body = {}) =>
+      call('agent/v1/' + op, body, { authorization: 'Bearer ' + token });
+    await a({ op: 'confirm-device', code: pair });
+    assert.equal((await agent('arena')).parties, undefined);
+    await a({ op: 'social', on: true });
+    const ar = await agent('arena');
+    assert.equal(ar.parties[0].count, 3);
+    assert(!JSON.stringify(ar.parties).includes(code));
+    assert.equal(ar.competitions.length, 0);
+    await a({ op: 'track', id, seq: 4, on: true });
+    const { competitions } = await agent('arena');
+    const day = daily.daily.day;
+    assert.equal(competitions[0].id, daily.g.contest);
+    await agent('log', { id: daily.g.contest, day, value: 32 });
+    const rec = { op: 'record', id, seq: 4, day, value: 29 };
+    await b(rec);
+    const stats = (await c({ ...rec, value: 36 })).room.daily;
+    assert.deepEqual(
+      stats.board.map((x) => x.value),
+      [36, 32, 29],
+    );
+    await a({ op: 'track', id, seq: 4, on: false });
+    assert.equal((await agent('arena')).competitions.length, 0);
+    await a({ op: 'rotate', id });
+    await d({ op: 'enter', code }, 404);
+    await a({ ...next, seq: 4, game: 'clock', stamp: randomUUID() });
+    server.close();
+    server = launch();
+    await server.start();
+    const revived = await c(read);
+    assert.equal(revived.room.team.length, 3);
+    assert.equal(revived.room.past.length, 3);
+    assert.equal(revived.leagues.length, 1);
+    await c({ op: 'leave', id });
+    await c(read, 403);
+    await a({ op: 'leave', id });
+    assert.equal((await b({ op: 'home' })).rooms.length, 0);
+    await b({ op: 'friend', id: aa.me.id, remove: true });
+    assert.equal((await a({ op: 'home' })).edges.length, 0);
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('same-device players get a private handoff, computed results and a new game with the same group', async () => {
+  const { createRequire } = await import('node:module'),
+    { runInNewContext } = await import('node:vm'),
+    { readFileSync } = await import('node:fs');
+  const url = new URL(
+    '../wechat/miniprogram/pages/table/index.js',
+    import.meta.url,
+  );
+  let page;
+  runInNewContext(readFileSync(url, 'utf8'), {
+    require: createRequire(url),
+    Page(x) {
+      page = x;
+      x.setData = (data) => Object.assign(x.data, data);
+    },
+    wx: {
+      getMenuButtonBoundingClientRect: () => ({ top: 32 }),
+      hideShareMenu() {},
+    },
+  });
+  const event = (dataset) => ({ currentTarget: { dataset } });
+  page.onLoad({});
+  page.count(event({ step: 1 }));
+  assert.equal(page.data.count, 3);
+  for (const [id, picks, expected] of [
+    ['clock', [3080, 3004, 2992], 2],
+    ['number', [2, 2, 1], 3],
+    ['know', [0, 1, 0], 3],
+  ]) {
+    page.choose(event({ id }));
+    for (const [index, pick] of picks.entries()) {
+      if (index) {
+        assert.equal(page.data.screen, 'pass');
+        assert.equal(page.data.rows.length, 0);
+        page.ready();
+      }
+      page.finish(pick);
+    }
+    assert.equal(page.data.screen, 'result');
+    assert.equal(page.data.rows[0].player, expected);
+    assert.equal(page.data.rows.length, 3);
+    page.home();
+  }
+});

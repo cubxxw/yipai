@@ -1,0 +1,116 @@
+<view class="page {{mode}} {{mode==='history' || mode==='manage' ? 'listpage' : ''}} {{pair.live?'ongoing':''}}">
+  <view class="nav" style="height:{{nav+top}}px;padding-top:{{top}}px">
+    <image src="/art/logo.svg" class="logo" mode="aspectFit"/><text class="brand">一拍</text>
+    <button wx:if="{{mode==='pair'||mode==='mine'}}" bindtap="history" class="link">我的对局  ›</button>
+    <button wx:elif="{{mode==='history'||mode==='manage'}}" bindtap="mine" class="link">我的周报  ›</button>
+  </view>
+  <button wx:if="{{example}}" class="sample" bindtap="exitSample">示例数据 · 退出</button>
+  <view class="hero" wx:if="{{mode!=='history' && mode!=='manage'}}">
+    <view class="frameart"><image class="land" mode="aspectFill" webp="{{true}}" src="/art/{{mode==='welcome'?'scene':mode==='mine'?'steps':mode==='invite'?'race':pair.live?'meet':'night'}}.webp"/></view>
+    <view class="shade"></view>
+    <view class="caption" wx:if="{{mode==='welcome'}}">
+      <view class="stamp">上周 · 好友步数赛　{{period}}</view>
+      <view class="headline">你走得最多的，<view>是<text class="gold">哪一天</text>？</view></view>
+    </view>
+    <view class="caption" wx:elif="{{mode==='mine'}}">
+      <view class="stamp">我的上周　{{period}}</view>
+      <view class="headline" wx:if="{{!stats.count}}">还没收到步数</view>
+      <block wx:else>
+        <view class="total {{stats.sum.length>7?'long':''}}">{{stats.sum}}<text class="unit">步</text></view>
+        <view class="mean">{{stats.count===7?'日均':'已记录 '+stats.count+' 天 · 日均'}} {{stats.average}} 步</view>
+      </block>
+    </view>
+    <view class="caption" wx:elif="{{mode==='invite'}}">
+      <view class="stamp">{{peer}} 邀你比步数　{{period}}</view>
+      <view class="headline">{{cardWeek}}走路，<view>你赢了我<text class="gold">几天</text>？</view></view>
+    </view>
+    <view class="caption center" wx:elif="{{pair}}">
+      <view class="stamp"><text class="phase">{{pair.live?'进行中 · 已结算 '+pair.valid+' 天':'已结束'}}</text>　{{pair.period}}</view>
+      <view class="score">
+        <view class="player"><view class="digit gold">{{pair.a}}</view>你</view>
+        <text class="colon">:</text>
+        <view class="player"><view class="digit">{{pair.b}}</view>{{pair.peer}}</view>
+      </view>
+    </view>
+  </view>
+  <view class="body">
+    <block wx:if="{{mode==='welcome'}}">
+      <view class="title">七天，一张步数周报</view>
+      <view class="desc">自己看，也能和朋友直接比上周。<view>每天步数多的人得一分。</view></view>
+    </block>
+    <block wx:elif="{{mode==='mine'}}">
+      <block wx:if="{{stats.count}}">
+        <view class="title">{{selected.name}}{{selected.peak?'走得最多，': '　'}}<text class="gold">{{selected.steps}}</text> 步</view>
+        <view class="strip bars">
+          <button wx:for="{{stats.bars}}" wx:key="name" data-index="{{index}}" bindtap="pick" class="barcell {{item.peak?'peak':''}} {{index===selectedIndex?'chosen':''}}" aria-label="{{item.name}}{{item.steps}}步">
+            <view class="bar" style="height:{{item.height}}px"></view>{{item.name}}
+          </button>
+        </view>
+        <view class="limit" wx:if="{{!example&&hasToken}}"><block wx:if="{{slots===4}}">前 <text class="gold">4 位</text> 接受邀请的朋友，分别和你比</block><block wx:elif="{{slots}}">还可以和 <text class="gold">{{slots}} 位</text> 朋友比上周</block><block wx:else>已有 4 位朋友接受邀请</block></view>
+      </block>
+      <block wx:else><view class="title">还没有上周的记录</view><view class="desc">请确认微信运动已开启，再回来同步。</view></block>
+    </block>
+    <block wx:elif="{{mode==='invite'}}">
+      <view class="title">每天，走得多的人得一分</view>
+      <view class="desc">平手不得分。只比这七天，现在就出比分。</view>
+    </block>
+    <block wx:elif="{{mode==='pair' && pair}}">
+      <view class="title reveal">{{pair.title}}</view>
+      <view class="desc">{{pair.detail}}</view>
+      <view class="strip">
+        <button wx:for="{{pair.cells}}" wx:key="name" class="cell {{item.who}} {{item.selected?'active':''}}" data-index="{{index}}" bindtap="pick" aria-label="{{item.name}}{{item.label}}{{item.tip}}">
+          <view>{{item.name}}</view>
+          <view class="winner">{{item.label}}</view>
+          <view class="margin" wx:if="{{item.tip}}">{{item.tip.length<5?item.tip+'步':item.tip}}</view>
+        </button>
+      </view>
+      <view wx:if="{{pair.partial}}" class="note">{{pair.partial}}</view>
+    </block>
+    <block wx:elif="{{mode==='history'}}">
+      <view class="headline">我的对局</view>
+      <view class="desc" wx:if="{{!pairs.length}}">还没有对局。朋友接受邀请后，比分会出现在这里。</view>
+      <button class="row" wx:for="{{pairs}}" wx:key="id" data-id="{{item.id}}" bindtap="openPair">
+        <view>你 <text class="gold">{{item.a}} ∶ {{item.b}}</text> {{item.peer}}<view class="minor">{{item.period}}　{{item.status}}</view></view><text>›</text>
+      </button>
+    </block>
+    <block wx:elif="{{mode==='manage'}}">
+      <view class="headline">我的数据</view>
+      <view class="desc">你在这里的代号是 {{alias}}。微信运动提供最近 31 天的步数。一拍只存对局和周报用到的天数，保留本周及前三周。打开时更新，不在后台读取。</view>
+      <view class="desc">拿到邀请的人最多四位能分别与你比较。双方可见每天胜负。七天记录齐全后还会展示合计步差和最接近一天的步差，可能推算出相应步数。收回邀请后已有对局保留。</view>
+      <button class="row" bindtap="issue" disabled="{{busy}}">{{agent?'重新连接个人 Agent':'让个人 Agent 报比分'}}<text>›</text></button>
+      <button wx:if="{{agent}}" class="row" bindtap="disconnect" disabled="{{busy}}">{{agent==='pending'?'撤销连接码':'停止 Agent 读比分'}}</button>
+      <button class="row" bindtap="privacy">微信隐私保护指引<text>›</text></button>
+      <button class="row" bindtap="revoke" disabled="{{busy||!hasToken}}">{{hasToken?'收回所有邀请':'邀请已停用'}}</button>
+      <button class="row danger" bindtap="erase" disabled="{{busy}}">删除我的记录与对局</button>
+    </block>
+  </view>
+  <view class="foot">
+    <block wx:if="{{error}}">
+      <view class="hint warn">{{error}}</view>
+      <button class="primary" wx:if="{{settings}}" bindtap="settings">打开授权设置</button>
+      <button class="primary" wx:else bindtap="retry">{{closed?'看看我的上周':'返回'}}</button>
+      <button class="secondary" bindtap="showSample">先看示例</button>
+    </block>
+    <block wx:elif="{{mode==='history'||mode==='manage'}}">
+      <button class="primary" bindtap="mine" disabled="{{busy}}">回到我的周报</button>
+      <button class="secondary" wx:if="{{!example&&mode==='history'}}" bindtap="manage">管理我的数据</button>
+    </block>
+    <block wx:else>
+      <block wx:if="{{example||tourist}}">
+        <view class="hint">{{mode==='pair'?pair.hint:'示例体验 · 不读取微信运动，不会发给好友'}}</view>
+      </block>
+      <view class="hint" wx:elif="{{mode==='welcome'}}">读取微信运动，打开时更新 · 分享前仅自己可见</view>
+      <view class="hint" wx:elif="{{mode==='pair'}}">{{pair.hint}}</view>
+      <view class="hint" wx:elif="{{mode==='mine'&&stats.count&&slots}}">双方可见每日胜负、总步差和最接近一天的步差</view>
+      <view class="hint" wx:elif="{{mode==='invite'}}">读取微信运动，只与你的对手比较<view>双方可见每日胜负、总步差和最接近一天的步差</view></view>
+      <button wx:if="{{mode==='mine'&&canShare&&!example}}" open-type="share" class="primary" disabled="{{busy}}">邀朋友比步数</button>
+      <button wx:else bindtap="primary" class="primary" loading="{{busy}}" disabled="{{busy}}">{{busy?'':mode==='welcome'?'看我的上周':mode==='mine'?(example?'体验朋友收到的邀请':slots===0?'查看四场对局':stats.count?'重新开启邀请':'重新同步'):mode==='invite'?'揭晓我和'+peer+'的比分':pair.live&&example?'我的对局':pair.cta}}</button>
+      <button wx:if="{{mode==='pair' && pair.vote && !pair.asked}}" class="secondary" bindtap="cancel">取消再约</button>
+      <button wx:elif="{{mode==='pair' && !example && canShare}}" class="secondary" open-type="share">换个朋友比</button>
+      <button wx:elif="{{mode==='pair'}}" class="secondary" bindtap="mine">我的周报</button>
+      <button wx:elif="{{mode==='mine'&&!example}}" bindtap="manage" class="secondary">管理我的数据</button>
+      <button wx:elif="{{example}}" class="secondary" bindtap="exitSample">退出示例</button>
+      <button wx:else class="secondary" bindtap="showSample">先看示例</button>
+    </block>
+  </view>
+</view>

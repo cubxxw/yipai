@@ -87,7 +87,9 @@ const nav = (u, t) =>
 function layout(content, cls = '') {
   if (route === 'quick') cls = 'home';
   const me = state.me;
-  const brand = link('', '<img src="art/logo.svg" alt="">一拍', 'logo');
+  const brand = document.querySelector('meta[name=yipai-hall]')
+    ? '<a class="logo" href="/mini.html"><img src="art/logo.svg" alt="">一拍</a>'
+    : link('', '<img src="art/logo.svg" alt="">一拍', 'logo');
   const n =
     '<nav>' +
     nav('friends', '朋友' + (inbox() ? '<i>' + inbox() + '</i>' : '')) +
@@ -1486,4 +1488,10 @@ setInterval(async () => {
     updating = false;
   }
 }, 3000);
-navigate();
+if (
+  document.querySelector('meta[name=yipai-hall]') &&
+  !location.hash &&
+  location.pathname === '/'
+)
+  location.replace('/mini.html');
+else navigate();

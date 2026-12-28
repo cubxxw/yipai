@@ -1,3 +1,5 @@
+import { parties } from './lib/parties.mjs';
+import { walkingWeeks, wechatLogin } from './lib/wechat.mjs';
 import { cloudPolicy, recoveryCodes } from './lib/cloud.mjs';
 import { leagues } from './lib/leagues.mjs';
 import { agentSports } from './lib/agent-sports.mjs';
@@ -61,6 +63,7 @@ export function platform({
   composer = generate,
   questioner = prepareQuestion,
   now = Date.now,
+  miniLogin,
 } = {}) {
   const cloud = publicOrigin ? cloudPolicy(publicOrigin) : null;
   const dist = join(root, 'dist');
@@ -80,6 +83,19 @@ export function platform({
   const get = (q, ...args) => db.prepare(q).get(...args),
     all = (q, ...args) => db.prepare(q).all(...args),
     run = (q, ...args) => db.prepare(q).run(...args);
+  const wxWeeks = walkingWeeks({
+    file: join(dir, 'wechat.sqlite'),
+    key,
+    hash,
+    now,
+    login:
+      miniLogin ||
+      wechatLogin({
+        appid: process.env.YIPAI_WX_APPID,
+        secret: process.env.YIPAI_WX_SECRET,
+        now,
+      }),
+  });
   const recovery = cloud && recoveryCodes({ db, run, get, key, hash });
   const setPlayer = (res, value) =>
     res.setHeader(
@@ -135,6 +151,7 @@ export function platform({
   const agents = agentService({
     disconnectSports: arena.disconnect,
     sports: agentSports(arena, (uid) => ({
+      parties: hall.list(uid),
       quick: all(
         "SELECT r.* FROM rooms r WHERE (recip=? OR EXISTS(SELECT 1 FROM turns WHERE room=r.id AND player=?)) AND r.state IN ('open','done') ORDER BY updated DESC",
         uid,
@@ -157,6 +174,39 @@ export function platform({
     matches,
     save: (uid, definition) => handle('save', { definition }, { id: uid }),
   });
+  const hall = parties({
+    db,
+    get,
+    run,
+    all,
+    user,
+    ident,
+    linked,
+    key,
+    now,
+    game,
+    arena,
+    agents,
+    handle,
+  });
+  function guest(mini) {
+    const value = key(),
+      me = {
+        id: key(),
+        name: nickname(),
+        avatar: 0,
+        code: key().slice(0, 9).toUpperCase(),
+      };
+    run(
+      'INSERT INTO people VALUES(?,?,?,?,?)',
+      me.id,
+      hash(mini ? 'mini/' + value : value),
+      me.name,
+      me.avatar,
+      me.code,
+    );
+    return { value, me };
+  }
   // The private client credential never travels through a browser or a model.
   // Only a human with the short-lived code can bind the requesting device.
   db.exec(
@@ -456,8 +506,31 @@ export function platform({
       if (path === '/healthz' && ['GET', 'HEAD'].includes(req.method))
         return json({
           ok: get('SELECT 1 AS ready').ready === 1,
-          version: '0.6.0',
+          version: '0.7.0',
         });
+      if (
+        path === '/api/wechat/agent/claim' ||
+        path === '/api/wechat/agent/report'
+      ) {
+        ok(
+          (cloud || localHost) && req.method === 'POST',
+          '请使用小程序战报接口。',
+          403,
+        );
+        return json(
+          wxWeeks.report(req.headers.authorization, path.endsWith('/claim')),
+        );
+      }
+      if (path === '/api/wechat/week') {
+        ok(
+          (cloud || localHost) &&
+            req.method === 'POST' &&
+            req.headers['content-type']?.split(';')[0] === 'application/json',
+          '小程序请求无效。',
+          403,
+        );
+        return json(await wxWeeks.call(await body(req)));
+      }
       if (!path.startsWith('/api/')) {
         if (path === '/SKILL.md' && ['GET', 'HEAD'].includes(req.method)) {
           return send(
@@ -475,9 +548,16 @@ export function platform({
           '.webp': 'image/webp',
           '.svg': 'image/svg+xml',
         }[extname(fname)];
+        const hallAsset =
+          fname === 'mini.html' ||
+          fname === 'week.html' ||
+          /^(hall|mini)-[a-f0-9]{16}\.mjs$/.test(fname);
         const bundle = built && /^app-[a-f0-9]{16}\.mjs$/.test(fname);
-        const baseDir =
-          bundle || (built && fname === 'index.html') ? dist : pub;
+        const baseDir = hallAsset
+          ? join(dist, 'wechat/web')
+          : bundle || (built && fname === 'index.html')
+            ? dist
+            : pub;
         const f = resolve(baseDir, fname);
         ok(
           ['GET', 'HEAD'].includes(req.method) &&
@@ -491,7 +571,10 @@ export function platform({
         if (cloud && fname === 'index.html') {
           const html = readFileSync(f, 'utf8').replace(
             '</head>',
-            '<meta property="og:image" content="' +
+            (existsSync(join(dist, 'wechat/web/mini.html'))
+              ? '<meta name="yipai-hall" content="yes">'
+              : '') +
+              '<meta property="og:image" content="' +
               cloud.origin +
               '/art/race.webp"></head>',
           );
@@ -523,6 +606,32 @@ export function platform({
           ),
         );
       }
+      // Native guests use an isolated credential. No cookie or browser origin
+      // can issue a native command and the credential is invalid on web routes.
+      if (path === '/api/mini/guest' || path === '/api/mini/hall') {
+        ok(
+          (cloud || localHost) &&
+            !req.headers.origin &&
+            !req.headers.cookie &&
+            req.method === 'POST' &&
+            req.headers['content-type']?.split(';')[0] === 'application/json',
+          '请从小程序打开',
+          403,
+        );
+        const b = await body(req);
+        if (path.endsWith('/guest')) return json({ ticket: guest(true).value });
+        const ticket = /^Bearer ([a-f0-9]{32})$/.exec(
+          req.headers.authorization || '',
+        )?.[1];
+        const guestUser =
+          ticket &&
+          get(
+            'SELECT id,name,avatar,code FROM people WHERE token=?',
+            hash('mini/' + ticket),
+          );
+        ok(guestUser, '当前设备身份已失效', 401);
+        return json(transaction(() => hall.invoke(guestUser, b)));
+      }
       const pattern = cloud
         ? /(?:^|; *)__Host-ypplayer=([0-9a-f]{32})(?:;|$)/
         : /(?:^|; *)ypplayer=([0-9a-f]{32})(?:;|$)/;
@@ -530,26 +639,18 @@ export function platform({
       let me =
         sid &&
         get('SELECT id,name,avatar,code FROM people WHERE token=?', hash(sid));
-      if (!me && path === '/api/boot' && req.method === 'GET') {
-        const val = key();
-        me = {
-          id: key(),
-          name: nickname(),
-          avatar: 0,
-          code: key().slice(0, 9).toUpperCase(),
-        };
-        run(
-          'INSERT INTO people VALUES(?,?,?,?,?)',
-          me.id,
-          hash(val),
-          me.name,
-          me.avatar,
-          me.code,
-        );
-        setPlayer(res, val);
+      if (
+        !me &&
+        ['/api/boot', '/api/hall'].includes(path) &&
+        req.method === 'GET'
+      ) {
+        const first = guest(false);
+        me = first.me;
+        setPlayer(res, first.value);
       }
       ok(me, '请刷新页面，允许保存访客身份。', 403);
       if (req.method === 'GET') {
+        if (path === '/api/hall') return json(hall.invoke(me, { op: 'home' }));
         if (path === '/api/boot') {
           const [page, target] = String(
             req.headers['x-yipai-page'] || '',
@@ -593,6 +694,8 @@ export function platform({
         403,
       );
       const b = await body(req);
+      if (path === '/api/hall')
+        return json(transaction(() => hall.invoke(me, b)));
       if (b.connectCode) ok(cloud || localHost, '请在主机上配对', 403);
       if (cloud && path === '/api/recovery')
         return json(transaction(() => recovery.issue(me.id)));
@@ -734,8 +837,11 @@ export function platform({
     }
   }
   const srv = createServer(router);
-  let timer;
+  let timer, expiry;
   function beginReports() {
+    wxWeeks.cleanup();
+    expiry = setInterval(() => wxWeeks.cleanup(), 3600000);
+    expiry.unref();
     reports();
     timer = setInterval(() => {
       try {
@@ -758,10 +864,12 @@ export function platform({
       }),
     close: () => {
       clearInterval(timer);
+      clearInterval(expiry);
       for (const j of [...jobs.values(), ...predictions.values()])
         j.controller.abort();
       srv.close();
       exposed?.close();
+      wxWeeks.close();
       db.close();
     },
   };
