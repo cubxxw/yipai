@@ -33,3 +33,15 @@
 [OpenSpiel](https://openspiel.readthedocs.io/en/latest/api_reference.html) 将玩家能看到的信息与完整状态分开。一拍沿用这个思路，给浏览器和受委托的 Agent 分别生成视图。模型接口使用 [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk)，交卷与计分留在服务端，客户端能换模型。
 
 [Workout Challenge](https://github.com/vanalmsick/workout_challenge) 和 [HabitSync](https://github.com/jofoerster/habitsync) 提供了长期挑战、习惯记录的对照。一拍先验证一局能否让朋友主动接招，记录只比较同一天的同一指标。日历、自动同步与长期排行榜尚未实现。
+
+## 每日比赛
+
+[比赛服务](../lib/leagues.mjs)单独保存比赛、成员和日总数，复用原有浏览器身份、好友与 Agent 连接。等待第二个人时不能交成绩。定向邀请需要已确认的好友关系，链接邀请可停用。加入前只能看到发起人和比赛概况。
+
+人数和成绩按主机日历日计算。新成员看不到入场前的逐日明细，累计榜统计当前成员在本场的胜次。玩家退出后不再收到这场的战报，当日记录会撤回，先前的结果保留。结束比赛会停止全员的定时报分。
+
+[排名规则](../public/shared/competition.mjs)供服务端和三人赛示例共用。跑步距离用百分之一公里存储，界面和 MCP 均使用公里。待记和零分分开处理。结果根据当前有效记录计算，补记时同时修订已经投递的赛果。晚间进度保留当时的快照。
+
+[调度器](../lib/reporter.mjs)每 15 秒检查一次到期计划，启动时补跑。每项计划持久化下次运行的日期。按成员席位、报告类型和成绩日期去重，战报和调度进度放在同一个事务里提交。服务离线时错过的晚间快照无法还原，因此只补昨日赛果。
+
+[Agent 工具](../lib/agent-sports.mjs)按当前连接核验授权。社交授权和单场跟踪分开，重新配对会撤回旧授权。Agent 和网页经同一套记录校验和排名函数取数。模型写的点评单独存储，不能改动名次。

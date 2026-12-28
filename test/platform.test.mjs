@@ -200,7 +200,7 @@ async function connect(p, name, ctx) {
   );
   ctx.after(() => client.close());
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 6);
+  assert.equal(tools.length, 13);
   return async (tool, args = {}, error = false) => {
     const out = await client.callTool({
       name: 'yipai_' + tool,
@@ -372,4 +372,204 @@ test('step dates, zero, private reuse, reversible invitations and reply boundari
   assert.equal(comparison(base('clock'), { ms: 2996 }, { ms: 3004 }).win, 0);
   const old = { ...base('know'), config: { theme: -1 } };
   assert.deepEqual(answer(old, { own: 0, guess: 1 }), { own: 0, guess: 1 });
+});
+
+async function simulated(t, run) {
+  let time = new Date(2026, 11, 30, 14, 0);
+  const restart = async () => {
+    server.close();
+    server = platform({ ...opts, now: () => +time });
+    origin = await server.start();
+  };
+  await restart();
+  try {
+    await run((d, h, m = 0) => {
+      time = new Date(2026, 11, d, h, m);
+    }, restart);
+  } finally {
+    server.close();
+    server = platform(opts);
+    origin = await server.start();
+  }
+}
+test('MCP competition: friend proposals wait for confirmation, scoped recording, scheduled brief and revision', async (t) =>
+  simulated(t, async (at, restart) => {
+    const a = await player(),
+      b = await player(),
+      c = await player(),
+      agent = await connect(a, '小溪', t);
+    await a.request('friend', { id: b.me.id });
+    await b.request('friend', { id: a.me.id });
+    assert.equal((await agent('arena')).friends, undefined);
+    const args = { kind: 'run', stamp: randomUUID(), friends: [b.me.id] };
+    await agent('start', args, true);
+    await a.request('race/social', { on: true });
+    assert.equal((await agent('arena')).friends[0].id, b.me.id);
+    const { id } = await agent('start', args);
+    assert.equal((await agent('start', args)).id, id);
+    assert.equal((await b.boot()).arena.invited.length, 0);
+    assert.deepEqual((await a.request('race/' + id)).suggested, [b.me.id]);
+    const day = '2026-12-30';
+    await a.request('race/record', { id, day, value: 6 }, 400);
+    await a.request('race/invite', { id, friends: [b.me.id] });
+    await c.request('race/' + id, undefined, 403);
+    await c.request('race/join', { id }, 403);
+    await b.request('race/join', { id });
+    await agent('standings', { id }, true);
+    await a.request('race/track', { id, on: true });
+    assert.equal((await agent('standings', { id })).today.status, 'live');
+    const log = { id, day, value: 5.26 };
+    await agent('log', log);
+    await agent('log', log);
+    await agent('log', { ...log, value: 5.27 }, true);
+    await b.request('race/record', { id, day, value: 5.29 });
+    assert.equal((await agent('standings', { id })).today.gap, 0.03);
+    await agent('schedule', {
+      id,
+      kind: 'progress',
+      atTime: '16:20',
+      enabled: true,
+    });
+    at(30, 16, 19);
+    server.tick();
+    assert.equal((await agent('reports', { id })).items.length, 0);
+    at(30, 16, 20);
+    server.tick();
+    server.tick();
+    const progress = (await agent('reports', { id })).items;
+    assert.equal(progress.length, 1);
+    assert.match(progress[0].text, /0.03 公里/);
+    at(31, 8, 10);
+    await restart();
+    const morning = (await agent('reports', { id })).items[0];
+    assert.equal(morning.kind, 'result');
+    assert.match(morning.text, /你落后/);
+    await agent('brief', {
+      report: morning.id,
+      version: 1,
+      note: '差了 30 米。',
+    });
+    assert.equal((await a.boot()).arena.reports[0].note, '差了 30 米。');
+    assert.ok((await b.boot()).arena.reports.every((x) => !x.note));
+    await agent('log', { ...log, value: 5.31, revision: 1 });
+    const fixed = (await agent('reports', { id })).items[0];
+    assert.equal(fixed.id, morning.id);
+    assert.equal(fixed.version, 2);
+    assert.equal(fixed.note, null);
+    assert.match(fixed.text, /你赢了/);
+    assert.equal((await agent('standings', { id })).standings[0].id, a.me.id);
+    await agent(
+      'brief',
+      { report: morning.id, version: 1, note: '旧结果' },
+      true,
+    );
+    await a.request('race/track', { id, on: false });
+    await agent('standings', { id }, true);
+    assert.deepEqual((await agent('reports', { id })).items, []);
+    await a.request('unpair', {});
+    await agent('arena', {}, true);
+  }));
+test('three walkers: pending is not zero, ties, late scores, new members and paused schedule across new year', async (t) =>
+  simulated(t, async (at, restart) => {
+    const a = await player(),
+      b = await player(),
+      c = await player(),
+      d = await player();
+    const { id } = await a.request('race/create', {
+      kind: 'walk',
+      stamp: randomUUID(),
+    });
+    const { access } = await a.request('race/link', { id });
+    assert.equal((await b.request('entry/' + access)).today, undefined);
+    for (const p of [b, c]) await p.request('race/join', { id, access });
+    let day = '2026-12-30';
+    await b.request('race/record', { id, day, value: 1441 }, 400);
+    await b.request('race/record', { id, day, value: 4.5 }, 400);
+    await b.request('race/record', { id, day: '2026-12-31', value: 1 }, 400);
+    await a.request('race/record', { id, day, value: 50 });
+    await b.request('race/record', { id, day, value: 50 });
+    await a.request('race/schedule', {
+      id,
+      kind: 'progress',
+      atTime: '18:00',
+      enabled: false,
+    });
+    at(31, 9);
+    server.tick();
+    const detail = () => a.request('race/' + id);
+    assert.equal((await detail()).history[0].status, 'pending');
+    await c.request('race/record', { id, day, value: 0 });
+    const tie = await detail();
+    assert.equal(tie.history[0].status, 'draw');
+    assert.deepEqual(
+      tie.history[0].board.map((x) => x.place),
+      [1, 1, 3],
+    );
+    assert.equal(tie.standings.find((x) => x.id === c.me.id).losses, 1);
+    await c.request('race/record', { id, day, value: 51, revision: 1 });
+    await d.request('race/join', { id, access });
+    assert.equal((await d.request('race/' + id)).history.length, 0);
+    assert.equal((await d.request('race/' + id)).standings[0].value, 1);
+    await d.request('race/record', { id, day, value: 50 }, 400);
+    await a.request('race/link', { id, off: true });
+    await d.request('entry/' + access, undefined, 404);
+    at(33, 21);
+    await restart();
+    server.tick();
+    const items = (await a.boot()).arena.reports;
+    assert.deepEqual(
+      items.map((x) => x.day),
+      ['2027-01-01', '2026-12-31', '2026-12-30'],
+    );
+    assert.equal(items[2].version, 3);
+    await d.request('race/leave', { id });
+    await d.request('race/' + id, undefined, 403);
+    await a.request('race/end', { id });
+    at(34, 22);
+    server.tick();
+    assert.equal((await a.boot()).arena.reports.length, 3);
+  }));
+test('custom low wins and links reveal no scores; a failed invite does not leave a contest', async (t) =>
+  simulated(t, async (at) => {
+    const a = await player(),
+      b = await player();
+    const args = {
+      kind: 'custom',
+      title: '收拾书桌耗时',
+      direction: 'low',
+      unit: '秒',
+      stamp: randomUUID(),
+    };
+    await a.request('race/create', { ...args, friends: [b.me.id] }, 403);
+    assert.equal((await a.boot()).arena.live.length, 0);
+    const { id } = await a.request('race/create', args);
+    const { access } = await a.request('race/link', { id });
+    await b.request('race/join', { id, access });
+    const day = '2026-12-30';
+    await a.request('race/record', { id, day, value: 13.4 });
+    await b.request('race/record', { id, day, value: 9.35 });
+    at(31, 1);
+    const r = await b.request('race/' + id);
+    assert.equal(r.history[0].gap, 4.05);
+    assert.equal(r.standings[0].id, b.me.id);
+  }));
+import { eventFeed } from '../lib/watch.mjs';
+test('agent event stream emits new records and corrected report versions only', () => {
+  const feed = eventFeed();
+  const arena = {
+    competitions: [
+      {
+        id: 'walk',
+        today: { day: '2026-12-30', board: [{ id: 'you', revision: 1 }] },
+      },
+    ],
+    reports: [{ id: 2, version: 1 }],
+  };
+  assert.equal(feed(arena).length, 2);
+  assert.deepEqual(feed(arena), []);
+  arena.competitions[0].today.board[0].revision++;
+  assert.equal(feed(arena)[0].type, 'standings');
+  arena.reports[0].version++;
+  assert.equal(feed(arena)[0].type, 'report');
+  assert.deepEqual(feed({ competitions: [], reports: [] }), []);
 });

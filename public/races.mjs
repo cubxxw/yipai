@@ -1,0 +1,734 @@
+import {
+  esc,
+  b,
+  link,
+  ic,
+  avatar,
+  request,
+  id,
+  panel,
+  toast,
+  close,
+  go,
+  $,
+} from './ui.mjs';
+import {
+  sports,
+  units,
+  dayShift,
+  reportLine,
+  outcome,
+} from './shared/competition.mjs';
+const api = (action, args) => request('race/' + action, args);
+const small = (key, label) => b(key, label, 'soft mini');
+const btn = (key, label) => b(key, label, 'primary full');
+const when = ({ kind }) => (kind === 'result' ? '昨日结果' : '今日进度');
+const competitionText = (spec) =>
+  ({
+    walk: '散步更久的人赢',
+    run: '跑得更远的人赢',
+    read: '读得更久的人赢',
+    steps: '步数更多的人赢',
+  })[spec.kind] || (spec.direction === 'low' ? '数值小的赢' : '数值大的赢');
+const ico = {
+  walk: '<circle cx="14" cy="4" r="1.5"/><path d="m7 13 1-4 5-2 3 5 4 1M13 7l-2 7 4 3 1 5m-5-8-1 4-4 4"/>',
+  run: '<circle cx="16" cy="4" r="1.6"/><path d="m5 9 4-3 5 2 2 4 5-1m-7-3-5 6 6 2-2 6m-4-8-3 4-5-1"/>',
+  steps:
+    '<path d="M3 11C2 5 6 0 9 4c2 3 0 6 0 7zm1 3h5c1 5-5 6-5 0m11 2c0-3-2-7 0-9 4-3 7 3 6 9zm0 3h5c0 5-5 4-5 0"/>',
+  read: '<path d="M2 5q5-2 10 1 5-3 10-1v15q-5-2-10 0-5-2-10 0Zm10 1v14"/>',
+};
+const sportIcon = (k) =>
+  '<span class="sportMark ' +
+  k +
+  '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  (ico[k] || '<path d="M12 4v16M4 12h16"/>') +
+  '</svg></span>';
+const categories = () =>
+  '<div class="sports">' +
+  Object.entries(sports)
+    .map(([k, s]) =>
+      b(
+        'race-new:' + k,
+        sportIcon(k) +
+          '<span><strong>' +
+          s.title +
+          '</strong><small>' +
+          s.label +
+          ' · ' +
+          s.unit +
+          '</small></span>' +
+          ic('right'),
+        'sport',
+      ),
+    )
+    .join('') +
+  '</div>';
+export function invites({ arena }) {
+  return arena.invited
+    .map(
+      (x) =>
+        '<div class="raceInvite">' +
+        avatar(x.owner) +
+        '<span><strong>' +
+        esc(x.owner.name) +
+        '</strong> 邀你参加「' +
+        esc(x.spec.title) +
+        '」</span>' +
+        small('race-review:' + x.id, '查看') +
+        '</div>',
+    )
+    .join('');
+}
+const summary = (r, me) => esc(reportLine(r.spec, r.today, me.id));
+function tile(r, me) {
+  const { spec, today } = r;
+  return link(
+    'race/' + r.id,
+    sportIcon(spec.kind) +
+      '<span><strong>' +
+      esc(spec.title) +
+      '</strong><small>' +
+      summary(r, me) +
+      '</small></span><span class="headcount">' +
+      r.count +
+      ' 人</span>' +
+      ic('right'),
+    'sport raceTile',
+  );
+}
+function banner(content, style = '') {
+  return (
+    '<section class="raceBanner ' +
+    style +
+    '"><div>' +
+    content +
+    '</div></section>'
+  );
+}
+export function arenaPage(state, incoming = '') {
+  const { arena: a, me } = state;
+  const focus = a.live.find((r) => r.count >= 2) || a.live[0];
+  const others = a.live.filter((x) => x !== focus);
+  const recent = a.reports.find((x) => !x.seen);
+  const main = focus
+    ? '<small>' +
+      esc(focus.spec.title) +
+      ' · ' +
+      focus.count +
+      ' 人</small><h1>' +
+      summary(focus, me) +
+      '</h1>' +
+      (focus.count > 1
+        ? '<p>' +
+          focus.today.board
+            .filter((x) => x.value !== null)
+            .map(
+              (p) =>
+                esc(p.id === me.id ? '你' : p.name) +
+                ' ' +
+                esc(units(focus.spec, p.value)),
+            )
+            .join('　') +
+          '</p>'
+        : '<p>第二个人加入后，每天自动开赛。</p>') +
+      link(
+        'race/' + focus.id,
+        (focus.count < 2 ? '邀请朋友' : '查看比赛') + ic('right'),
+        'primary',
+      )
+    : '<small>' +
+      ic('star') +
+      ' 小拍每天为你报分</small><h1>和朋友，天天比一场</h1><p>两人就能开赛。今晚看进度，明早看谁赢。</p>' +
+      b('race-new:walk', '发起散步赛' + ic('right')) +
+      link('demo', '体验三人赛', 'raceSide demoLink');
+  return (
+    invites(state) +
+    incoming +
+    (recent
+      ? link(
+          'reports',
+          ic('star') +
+            esc(recent.title) +
+            ' · ' +
+            esc(recent.text.split('\n')[0]) +
+            ic('right'),
+          'reportStrip',
+        )
+      : '') +
+    banner(main, focus ? 'activeRace' : '') +
+    (others.length
+      ? '<div class="moreRaces">' +
+        others.map((r) => tile(r, me)).join('') +
+        '</div>'
+      : '') +
+    '<div class="raceSection"><h2>发起比赛</h2>' +
+    b('race-new:custom', '自定义' + ic('add'), 'minor') +
+    '</div>' +
+    categories() +
+    '<div class="quickDoor">' +
+    link('quick', '玩一局小游戏 ' + ic('right'), 'minor') +
+    link('reports', ic('star') + ' Agent 与战报', 'minor') +
+    '</div>'
+  );
+}
+export function createPage() {
+  return (
+    '<div class="raceSection"><h1>一起比什么？</h1></div>' +
+    categories() +
+    '<div class="newCustom"><h2>自定义比赛</h2>' +
+    customFields() +
+    btn('race-custom', '选朋友一起玩') +
+    '</div>' +
+    '<div class="quickDoor">' +
+    link(
+      'studio',
+      ic('star') + ' 让 Agent 创作单局游戏' + ic('right'),
+      'minor',
+    ) +
+    '</div>'
+  );
+}
+function customFields() {
+  return '<label>比赛名称<input id="contestTitle" maxlength="24" placeholder="例如，今天谁跳绳最多"></label><div class="fieldPair"><label>单位<input maxlength="8" id="contestUnit" placeholder="次"></label><label>胜负规则<select id="direction"><option value="high">越多越好</option><option value="low">越少越好</option></select></label></div>';
+}
+function reportRows(reports) {
+  return reports
+    .map((x) =>
+      link(
+        'race/' + x.contest,
+        '<small>' +
+          esc(x.title) +
+          ' · ' +
+          x.day +
+          ' ' +
+          (x.kind === 'progress' ? x.atTime : '') +
+          ' · ' +
+          (x.kind === 'result' ? '赛果' : '进度') +
+          (x.version > 1 ? ' · 已更正' : '') +
+          '</small><strong>' +
+          esc(x.text.split('\n')[0]) +
+          '</strong><p>' +
+          esc(x.text.split('\n')[1]) +
+          '</p>' +
+          (x.note
+            ? '<p class="note">' + esc(x.agent) + ' · ' + esc(x.note) + '</p>'
+            : ''),
+        'reportItem',
+      ),
+    )
+    .join('');
+}
+export function reportsPage({ arena: a, me, agent }) {
+  const list = a.live.map((r) => tile(r, me)).join('');
+  return (
+    '<div class="raceSection"><h1>我的战报</h1>' +
+    b(
+      'agent',
+      ic('star') + (agent ? esc(agent.name) : '连接 Agent'),
+      'soft mini',
+    ) +
+    '</div>' +
+    '<p class="caption">小拍按 ' +
+    esc(a.clock.zone) +
+    ' 发站内战报。打开比赛可调整时间。</p>' +
+    (agent
+      ? '<div class="scope">' +
+        (a.social
+          ? '已允许查看好友、邀请、作品和单局状态，创建待邀请的比赛。'
+          : '允许 ' +
+            esc(agent.name) +
+            ' 查看好友、邀请、作品与单局状态，并创建比赛。成绩另按每场授权。') +
+        small('race-social', a.social ? '撤销' : '允许') +
+        '</div>'
+      : '') +
+    (a.reports.length
+      ? reportRows(a.reports)
+      : '<div class="reportItem"><strong>还没有战报</strong><p>开赛后默认 20:00 报今日进度，次日 08:00 报输赢。</p></div>') +
+    (list
+      ? '<h2 class="minorHead">跟踪中的比赛</h2>' + list
+      : link('create', '发起比赛', 'primary'))
+  );
+}
+function board(rows, spec, me, total = false) {
+  return (
+    '<ol class="board">' +
+    rows
+      .map(
+        (p) =>
+          '<li class="' +
+          (p.id === me.id ? 'self' : '') +
+          '"><b>' +
+          (p.place ?? '–') +
+          '</b>' +
+          avatar(p) +
+          '<span>' +
+          esc(p.id === me.id ? '你' : p.name) +
+          '<small>' +
+          (total
+            ? p.losses + ' 负 · ' + p.draws + ' 平'
+            : esc(p.source === '本人' ? '' : p.source || '')) +
+          '</small></span><strong class="' +
+          (p.place === 1 ? 'gold' : '') +
+          '">' +
+          (total ? p.value + ' 胜' : esc(units(spec, p.value))) +
+          '</strong></li>',
+      )
+      .join('') +
+    '</ol>'
+  );
+}
+export function racePage(state, r) {
+  const { me, arena } = state;
+  const { spec, today, history, standings, plans } = r;
+  const owner = r.owner.id === me.id,
+    live = r.count > 1,
+    own = today.board.find((p) => p.id === me.id);
+  const settings = plans
+    .filter((p) => p.enabled)
+    .map((p) => p.atTime + ' ' + when(p))
+    .join(' · ');
+  const past = history
+    .map(
+      (x) =>
+        '<details class="past"><summary>' +
+        x.day +
+        '　' +
+        esc(reportLine(spec, x, me.id)) +
+        '</summary>' +
+        board(x.board, spec, me) +
+        (!r.closed ? small('race-log:' + x.day, '修改我的记录') : '') +
+        '</details>',
+    )
+    .join('');
+  return (
+    '<div class="raceSection">' +
+    link('', '‹ 全部比赛', 'minor') +
+    b('race-options', ic('menu'), 'iconBtn', '比赛设置') +
+    '</div>' +
+    banner(
+      '<small>' +
+        esc(spec.title) +
+        ' · ' +
+        r.count +
+        ' 人</small><h1>' +
+        (r.closed ? '比赛已结束' : summary(r, me)) +
+        '</h1><p>' +
+        esc(
+          live
+            ? competitionText(spec) + ' · 每晚零点结算'
+            : r.pending.length
+              ? '已邀请 ' + r.pending.map((p) => p.name).join('、')
+              : '分享邀请，等一位朋友加入',
+        ) +
+        '</p>' +
+        (r.closed
+          ? ''
+          : live
+            ? b(
+                'race-log:' + today.day,
+                own?.value == null ? '记录今天' : '更新成绩',
+              ) + (owner ? b('race-invite', '邀请朋友', 'raceSide') : '')
+            : owner
+              ? b('race-invite', '邀请朋友' + ic('right'))
+              : ''),
+      'inside',
+    ) +
+    (history[0]?.day === dayShift(today.day, -1)
+      ? '<div class="yesterday">昨天 · ' +
+        esc(reportLine(spec, history[0], me.id)) +
+        '</div>'
+      : '') +
+    (live
+      ? '<div class="scoreGrid"><section><h2>今日排名</h2>' +
+        board(today.board, spec, me) +
+        '</section><section><h2>累计胜场</h2>' +
+        board(standings, spec, me, true) +
+        '</section></div>'
+      : '') +
+    (!r.closed
+      ? '<button class="reportStrip" data-a="race-plan">' +
+        ic('star') +
+        '<span><strong>小拍 · ' +
+        (settings ? '定时战报' : '已暂停') +
+        '</strong><small>' +
+        esc(settings || '调整汇报时间') +
+        '</small></span>' +
+        ic('right') +
+        '</button>'
+      : '') +
+    (history.length
+      ? '<div class="raceSection"><h2>往日赛果</h2></div>' + past
+      : '') +
+    (!r.closed && r.since < arena.clock.day && live
+      ? b('race-date', '补记其他日期', 'minor')
+      : '') +
+    (live
+      ? '<p class="caption">缺记录时等补记。并列第一记平局。总榜统计本场至今的胜场。' +
+        esc(arena.clock.zone) +
+        '</p>'
+      : '')
+  );
+}
+const privacy =
+  '参赛者及其获授权的 Agent 能看到昵称和每日成绩。可随时退出或停报。';
+export function landing(r) {
+  return (
+    banner(
+      '<small>' +
+        esc(r.owner.name) +
+        ' 邀你加入</small><h1>' +
+        esc(r.spec.title) +
+        '</h1><p>' +
+        r.count +
+        ' 人已加入 · 每天比' +
+        esc(r.spec.label) +
+        ' · ' +
+        competitionText(r.spec) +
+        '</p>' +
+        b('race-join:' + r.id, '加入比赛'),
+      'inside',
+    ) +
+    '<p class="caption">' +
+    privacy +
+    '</p>'
+  );
+}
+export const directGames = (to) =>
+  '<div class="directSports">' +
+  Object.entries(sports)
+    .map(([k, s]) => small('race-versus:' + k + '/' + to, s.title))
+    .join('') +
+  '</div>';
+let draft;
+function chooseFriends(state, r) {
+  const ids = r ? [...r.today.board, ...r.pending].map((x) => x.id) : [];
+  const names = state.edges.filter(
+    (x) => x.status === 'friend' && !ids.includes(x.id),
+  );
+  const title = r ? r.spec.title : draft.title || sports[draft.kind].title;
+  panel(
+    title,
+    '<p>' +
+      privacy +
+      '</p>' +
+      names
+        .map(
+          (p) =>
+            '<label class="selectFriend">' +
+            avatar(p) +
+            esc(p.name) +
+            '<input name="friends" type="checkbox" value="' +
+            p.id +
+            '" ' +
+            (r?.suggested.includes(p.id) || (draft?.friend === p.id && !r)
+              ? 'checked'
+              : '') +
+            '></label>',
+        )
+        .join('') +
+      (names.length ? btn('race-send', '邀请选中的朋友') : '') +
+      b(
+        'race-share',
+        ic('share') + '生成多人邀请链接',
+        names.length ? 'soft full' : 'primary full',
+      ) +
+      (r?.access ? b('race-off', '停用邀请链接', 'minor') : '') +
+      (!names.length ? link('friends', '管理朋友', 'minor') : ''),
+  );
+}
+function planPanel(state, r) {
+  panel(
+    '定时战报',
+    '<p>每天按 ' +
+      esc(state.arena.clock.zone) +
+      ' 发到你的站内战报。关掉网页仍会生成，主机离线后会补发赛果。</p>' +
+      r.plans
+        .map(
+          (p) =>
+            '<div class="plan"><input type="checkbox" aria-label="开启' +
+            when(p) +
+            '" id="' +
+            p.kind +
+            'On" ' +
+            (p.enabled ? 'checked' : '') +
+            '>' +
+            when(p) +
+            '<input id="' +
+            p.kind +
+            'At" aria-label="' +
+            when(p) +
+            '时间" type="time" value="' +
+            p.atTime +
+            '"></div>',
+        )
+        .join('') +
+      btn('race-save', '保存时间') +
+      (state.agent
+        ? '<p>授权 ' +
+          esc(state.agent.name) +
+          ' 查看本场排行和战报、调整你的汇报时间，并代记你本人的日总数。请只连接可信的 Agent。</p>' +
+          b(
+            'race-track',
+            r.tracking ? '停止 Agent 跟踪' : '授权 Agent 跟踪',
+            'soft full',
+          )
+        : b('agent', '接入个人 Agent', 'minor')),
+  );
+}
+function inputPanel(r, state, date) {
+  const day = date || dayShift(state.arena.clock.day, -1);
+  const mine = [r.today, ...r.history]
+    .find((x) => x.day === day)
+    ?.board.find((p) => p.id === state.me.id);
+  const { spec } = r;
+  panel(
+    spec.title,
+    (!date
+      ? '<input type="date" id="older" min="' +
+        r.since +
+        '" max="' +
+        state.arena.clock.day +
+        '" value="' +
+        day +
+        '">'
+      : '<p>' + day + ' · ' + esc(spec.label) + '</p>') +
+      '<label class="raceNumber"><input id="daily" type="number" min="0" step="' +
+      1 / spec.scale +
+      '" inputmode="' +
+      (spec.scale === 1 ? 'numeric' : 'decimal') +
+      '" value="' +
+      (mine?.value ?? '') +
+      '" placeholder="0" aria-label="当天总数">' +
+      esc(spec.unit) +
+      '</label><p>填写当天总数，更新会替换上次成绩。</p>' +
+      btn('race-submit:' + day, '保存并看排名'),
+  );
+  $('#daily').focus();
+  $('#daily').select();
+  if ($('#older'))
+    $('#older').onchange = (e) => {
+      if (e.target.value) inputPanel(r, state, e.target.value);
+    };
+}
+export async function raceAction(
+  action,
+  x,
+  { state, r, refresh, share, arg, route },
+) {
+  const uid = state.me.id;
+  const code = r?.id;
+  async function update(op, extra = {}, dest = '') {
+    await api(op, { id: code, ...extra });
+    close();
+    if (dest) go(dest);
+    else await refresh();
+  }
+  switch (action) {
+    case 'versus': {
+      const [kind, friend] = x.split('/');
+      draft = { kind, friend, stamp: id() };
+      return chooseFriends(state);
+    }
+    case 'new':
+      if (x === 'custom')
+        return panel(
+          '创建比赛',
+          customFields() + btn('race-custom', '选朋友一起玩'),
+        );
+      draft = { kind: x, stamp: id() };
+      return chooseFriends(state);
+    case 'custom': {
+      const title = $('#contestTitle').value.trim(),
+        unit = $('#contestUnit').value.trim();
+      if (!title || !unit) throw Error('请填比赛名称和单位');
+      draft = {
+        kind: 'custom',
+        title,
+        unit,
+        direction: $('#direction').value,
+        stamp: id(),
+      };
+      return chooseFriends(state);
+    }
+    case 'invite':
+      return chooseFriends(state, r);
+    case 'send':
+    case 'share': {
+      const friends = [
+        ...document.querySelectorAll('input[name=friends]:checked'),
+      ].map((el) => el.value);
+      if (action === 'send' && !friends.length)
+        throw Error('请勾选要邀请的朋友');
+      const room =
+        code ||
+        (
+          await api('create', {
+            ...draft,
+            friends: action === 'send' ? friends : [],
+          })
+        ).id;
+      if (code && action === 'send') await api('invite', { id: room, friends });
+      if (action === 'send') {
+        close();
+        if (!code) go('race/' + room);
+        else await refresh();
+        toast('邀请已送达朋友页');
+        return;
+      }
+      const { access } = await api('link', { id: room });
+      close();
+      if (!code) {
+        history.pushState(null, '', '#/race/' + room);
+        await refresh();
+      } else r.access = access;
+      return share('entry/' + access);
+    }
+    case 'off':
+      return update('link', { off: true });
+    case 'review': {
+      const item = state.arena.invited.find((i) => i.id === x);
+      return panel(
+        item.spec.title,
+        '<p>' +
+          esc(item.owner.name) +
+          ' 邀你每天比' +
+          esc(item.spec.label) +
+          '，' +
+          competitionText(item.spec) +
+          '。</p><p>' +
+          privacy +
+          '</p>' +
+          btn('race-join:' + x, '加入比赛') +
+          b('race-decline:' + x, '婉拒', 'minor'),
+      );
+    }
+    case 'join':
+      return update(
+        'join',
+        { id: x, access: route === 'entry' ? arg : null },
+        'race/' + x,
+      );
+    case 'decline':
+      return update('decline', { id: x });
+    case 'log':
+      return inputPanel(r, state, x);
+    case 'date':
+      return inputPanel(r, state);
+    case 'submit': {
+      const field = $('#daily');
+      if (field.value === '' || !field.reportValidity())
+        throw Error('请填写有效的日总数');
+      const row = [r.today, ...r.history]
+        .find((t) => t.day === x)
+        ?.board.find((p) => p.id === uid);
+      return update('record', {
+        day: x,
+        value: field.valueAsNumber,
+        revision: row?.revision || 0,
+      });
+    }
+    case 'plan':
+      return planPanel(state, r);
+    case 'save': {
+      const plans = r.plans.map((p) => ({
+        kind: p.kind,
+        enabled: $('#' + p.kind + 'On').checked,
+        atTime: $('#' + p.kind + 'At').value,
+      }));
+      return update('plans', { plans });
+    }
+    case 'track':
+      return update('track', { on: !r.tracking });
+    case 'social':
+      return update('social', { on: !state.arena.social });
+    case 'options':
+      return panel(
+        r.spec.title,
+        '<p>' +
+          esc(privacy) +
+          '</p>' +
+          (r.closed
+            ? link('', '回首页', 'soft full')
+            : b('race-plan', '定时战报与 Agent', 'soft full') +
+              b(
+                'race-confirm',
+                uid === r.owner.id ? '结束整场比赛' : '退出比赛',
+                'minor',
+              )),
+      );
+    case 'confirm':
+      return panel(
+        '确认' + (uid === r.owner.id ? '结束比赛' : '退出比赛') + '？',
+        '<p>' +
+          (uid === r.owner.id
+            ? '所有人将停止比赛和战报。'
+            : '停止战报并撤回你今天的成绩，往日赛果保留。') +
+          '</p>' +
+          btn('race-stop', '确认'),
+      );
+    case 'stop':
+      await api(uid === r.owner.id ? 'end' : 'leave', { id: code });
+      close();
+      return go('');
+  }
+}
+
+// Ephemeral, visibly labelled tutorial. No participants, records or invitations are created.
+export function demoPage(layout) {
+  const uid = 'demo',
+    me = { id: uid, name: '你', avatar: 0 };
+  const spec = { ...sports.walk, direction: 'high' };
+  const standings = (minutes) => [
+    { ...me, value: minutes },
+    { name: '阿夏', id: 'a', avatar: 1, value: 39 },
+    { name: '山雀', id: 's', avatar: 2, value: 42 },
+  ];
+  function paint(minutes, final = false) {
+    const result = outcome(
+      spec,
+      '2026-11-08',
+      final ? '2026-11-09' : '2026-11-08',
+      standings(minutes),
+    );
+    const title = reportLine(spec, result, uid);
+    const action = final
+      ? '再体验一次'
+      : minutes < 42
+        ? '再走 15 分钟'
+        : '查看明早战报';
+    layout(
+      '<div class="raceSection">' +
+        link('', '‹ 比赛首页', 'minor') +
+        '<span>三人赛示例 · 不保存</span></div>' +
+        banner(
+          '<small>' +
+            ic('star') +
+            (final ? '小拍 · 次日 08:00 战报' : '每日散步 · 3 人') +
+            '</small><h1>' +
+            esc(title) +
+            '</h1><p>' +
+            (final
+              ? '昨天走了 ' + minutes + ' 分钟，拿下第一个胜场。'
+              : minutes < 42
+                ? '你走了 28 分钟，山雀走了 42 分钟。'
+                : '你从第三追到了第一。还没到零点。') +
+            '</p><button id="demoNext" class="primary">' +
+            action +
+            ic('right') +
+            '</button>',
+          'inside',
+        ) +
+        '<h2 class="minorHead">' +
+        (final ? '昨日排名' : '今日排名') +
+        '</h2>' +
+        board(result.board, spec, me) +
+        '<div class="quickDoor">' +
+        b('race-new:walk', '邀请朋友开一场', 'primary') +
+        '</div>',
+      'arena raceView',
+    );
+    $('#demoNext').onclick = () =>
+      paint(final ? 28 : 43, !final && minutes > 42);
+  }
+  paint(28);
+}

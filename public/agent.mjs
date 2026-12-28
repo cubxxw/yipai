@@ -43,16 +43,17 @@ export function frontCard(card) {
 export function agentPage(state) {
   const agent = state.agent;
   const policy =
-    '<p>连接后，Agent 可以给你出题、提交私有草稿，查看自己猜对了没有。只有你点了代猜，它才能看到那一局的题目、替你回答。二选一的对错足以推知答案。</p>';
+    '<p>配对后可创作游戏、出题和接收你委托的猜题。二选一的反馈能推知答案。比赛和好友需要另外授权。</p>';
   panel(
     '我的 Agent',
-    '<p>小拍只用本机的选图记录猜下一题，第一次盲猜。朋友答完才能看到这局的答案。</p>' +
+    '<p>小拍负责每天结算、整理排名和发站内战报。连接个人 Agent 后，可授权它查排名、安排汇报，还能代记你已提供的成绩。</p>' +
       (state.canCompose
         ? (agent
             ? '<h3>' +
               esc(agent.name) +
               ' 已连接</h3>' +
               policy +
+              '<p>在「战报」里开启好友和游戏权限。每场比赛点「定时战报」单独授权。</p>' +
               b('unpair', '断开连接', 'soft full')
             : '<h3>接入个人 Agent</h3>' +
               policy +

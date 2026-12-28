@@ -60,7 +60,7 @@ try {
     [b, 'tablet'],
     [c, 'desktop'],
   ]) {
-    await go(p, '', '.featured [data-pick]');
+    await go(p, 'quick', '.featured [data-pick]');
     assert.equal(await p.locator('.tile').count(), 4);
     await shot(p, name);
   }
@@ -206,7 +206,7 @@ try {
       }
       console.log(k, 'OK');
     }
-    await go(a, 'create', '#idea');
+    await go(a, 'studio', '#idea');
     await a.fill('#idea', '试试夜车');
     await act(a, 'compose');
     await visible(a, '.stage');
@@ -222,7 +222,7 @@ try {
     await visible(a, '[data-a=copy]');
     await act(a, 'close');
     await a.setViewportSize({ width: 320, height: 568 });
-    await go(a, '', '.featured [data-pick]');
+    await go(a, 'quick', '.featured [data-pick]');
     await shot(a, 'small');
   }
   assert.deepEqual(errors, []);

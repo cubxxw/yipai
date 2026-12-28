@@ -1,3 +1,5 @@
+import { leagues } from './lib/leagues.mjs';
+import { agentSports } from './lib/agent-sports.mjs';
 import { introductions } from './lib/introductions.mjs';
 import { matchService } from './lib/matches.mjs';
 import { dayKey, metrics } from './public/shared/registry.mjs';
@@ -56,6 +58,7 @@ export function platform({
   localOnly = false,
   composer = generate,
   questioner = prepareQuestion,
+  now = Date.now,
 } = {}) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(dir, 'play.sqlite'));
@@ -109,7 +112,24 @@ export function platform({
     key,
   });
   const { view, room } = matches;
+  const arena = leagues({ db, get, run, all, user, ident, key, linked, now });
+  const reports = () => transaction(() => arena.reporter.tick());
   const agents = agentService({
+    disconnectSports: arena.disconnect,
+    sports: agentSports(arena, (uid) => ({
+      quick: all(
+        "SELECT r.* FROM rooms r WHERE (recip=? OR EXISTS(SELECT 1 FROM turns WHERE room=r.id AND player=?)) AND r.state IN ('open','done') ORDER BY updated DESC",
+        uid,
+        uid,
+      ).map((r) => view(r, uid, false)),
+      games: all('SELECT id,live FROM games WHERE live IS NOT NULL').map(
+        (x) => ({ id: x.id, title: parse(x.live).title }),
+      ),
+      works: all('SELECT id,draft,version FROM games WHERE owner=?', uid).map(
+        (x) => ({ id: x.id, title: parse(x.draft).title, version: x.version }),
+      ),
+      invites: arena.home(uid).invited,
+    })),
     db,
     get,
     run,
@@ -188,6 +208,7 @@ export function platform({
       mine,
       feed,
       day: dayKey(),
+      arena: arena.home(me.id),
       intro: intros.status(me.id),
       card: agents.current(me.id),
       agent: agents.link(me.id) || null,
@@ -197,6 +218,8 @@ export function platform({
     const uid = me.id,
       n = Date.now(),
       id = typeof b.id === 'string' ? b.id : '';
+    if (action.startsWith('race/'))
+      return arena.command(uid, action.slice(5), b);
     switch (action) {
       case 'profile': {
         ok(Number.isInteger(b.avatar) && b.avatar >= 0 && b.avatar < 7);
@@ -420,6 +443,10 @@ export function platform({
             canCompose: h === loop,
             job: jobs.get(me.id)?.status,
           });
+        if (path.startsWith('/api/race/'))
+          return json(arena.detail(path.slice(10), me.id));
+        if (path.startsWith('/api/entry/'))
+          return json(arena.preview(me.id, path.slice(11)));
         if (path.startsWith('/api/room/'))
           return json(view(room(path.slice(10)), me.id));
         if (path.startsWith('/api/value/')) {
@@ -519,7 +546,7 @@ export function platform({
       }
       if (path === '/api/link') {
         const link = String(b.path);
-        ok(/^#\/(r|f|g)\/[a-zA-Z0-9]+$/.test(link), '无效的链接');
+        ok(/^#\/(r|f|g|entry)\/[a-zA-Z0-9]+$/.test(link), '无效的链接');
         const data = link.split('/');
         if (data[1] === 'r') {
           const r = room(data[2]);
@@ -528,6 +555,12 @@ export function platform({
             '无法分享这局',
           );
         }
+        if (data[1] === 'entry')
+          ok(
+            arena.preview(me.id, data[2]).owner.id === me.id,
+            '请由发起人分享',
+            403,
+          );
         if (data[1] === 'g') game(data[2]);
         if (data[1] === 'f') ok(me.code === data[2]);
         const target = b.wifi ? await openNetwork() : h;
@@ -547,13 +580,30 @@ export function platform({
     }
   }
   const srv = createServer(router);
+  let timer;
+  function beginReports() {
+    reports();
+    timer = setInterval(() => {
+      try {
+        reports();
+      } catch (e) {
+        console.error('report tick failed', e.message);
+      }
+    }, 15000);
+    timer.unref();
+  }
   return {
+    tick: reports,
     start: () =>
       new Promise((done, fail) => {
         srv.once('error', fail);
-        srv.listen(port, '127.0.0.1', () => done('http://' + loop));
+        srv.listen(port, '127.0.0.1', () => {
+          beginReports();
+          done('http://' + loop);
+        });
       }),
     close: () => {
+      clearInterval(timer);
       for (const j of [...jobs.values(), ...predictions.values()])
         j.controller.abort();
       srv.close();

@@ -1,0 +1,629 @@
+:root {
+  --raceInk: #0a1024;
+  --dim: #afbcd7;
+  --stroke: #e0e9ff21;
+}
+body:has(.arena) {
+  min-height: 100dvh;
+  background: linear-gradient(#0c132b, #080f21 620px);
+}
+.arena {
+  padding: 4px 0 70px;
+}
+.raceBanner {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid #adc8fe24;
+  background: #102350 url('art/race.webp') center/cover no-repeat;
+  min-height: clamp(365px, 33.5vw, 495px);
+  display: flex;
+  align-items: center;
+  padding: 5%;
+}
+.raceBanner:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #001036ce, #0511327a 36%, transparent 72%);
+}
+.raceBanner > div {
+  width: 62%;
+  position: relative;
+}
+.raceBanner small {
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffdd77;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.raceBanner h1 {
+  font-weight: 750;
+  line-height: 1.22;
+  font-size: clamp(30px, 3.65vw, 58px);
+  letter-spacing: 0.035em;
+  margin: 18px 0 12px;
+  text-wrap: balance;
+}
+.raceBanner p {
+  font-size: clamp(16px, 1.4vw, 20px);
+  color: #e8ecfa;
+  max-width: 100%;
+  text-wrap: pretty;
+}
+.raceBanner .primary {
+  margin-top: 34px;
+  height: 52px;
+  padding: 0 24px;
+  font-size: 18px;
+}
+.raceBanner .primary .icon {
+  height: 18px;
+  width: 18px;
+}
+.raceBanner.inside,
+.activeRace {
+  min-height: 282px;
+  padding: 4.5% 5%;
+}
+.raceBanner.inside h1,
+.activeRace h1 {
+  font-size: clamp(26px, 2.65vw, 40px);
+  overflow-wrap: anywhere;
+}
+.raceSide {
+  padding: 14px 16px;
+  margin: 0 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+}
+.raceSection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 32px 0 17px;
+}
+.raceSection h2,
+.scoreGrid h2,
+.minorHead,
+.newCustom h2 {
+  font-size: 21px;
+  letter-spacing: 0.03em;
+}
+.raceSection .minor {
+  padding: 8px 0;
+}
+.raceView .raceSection:first-child {
+  margin: 0 0 12px;
+}
+.arena.raceView {
+  max-width: 860px;
+}
+.raceView .caption {
+  font-size: 14px;
+  margin: 18px 0;
+  line-height: 1.7;
+}
+.sports,
+.moreRaces,
+.scoreGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.sport,
+.reportStrip,
+.raceInvite,
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 20px 18px;
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  background: #151e36;
+  width: 100%;
+}
+.sport > span:nth-child(2),
+.reportStrip span,
+.raceInvite span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sport strong {
+  font-size: 18px;
+  font-weight: 660;
+}
+.sport small,
+.reportStrip small {
+  font-size: 14px;
+  color: var(--dim);
+  display: block;
+  margin-top: 4px;
+}
+.sport > .icon,
+.reportStrip > .icon:last-child {
+  color: #b8c2da;
+  width: 17px;
+}
+.sportMark {
+  width: 45px;
+  height: 45px;
+  background: #fcd56118;
+  color: #ffda62;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.sportMark svg {
+  width: 26px;
+}
+.sportMark.run {
+  color: #ff9987;
+  background: #ff8f711b;
+}
+.sportMark.steps {
+  color: #80e2c1;
+  background: #80e2c117;
+}
+.sportMark.read {
+  color: #a9baff;
+  background: #a9baff20;
+}
+.moreRaces,
+.scoreGrid,
+.raceView .sports {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.moreRaces {
+  margin-top: 16px;
+}
+.raceTile {
+  margin-bottom: 10px;
+}
+.headcount {
+  color: var(--dim);
+  font-size: 14px;
+}
+@media (hover: hover) {
+  .sport:hover,
+  button.reportStrip:hover,
+  .reportItem:hover {
+    background: #202d4b;
+    border-color: #c4ceec61;
+  }
+}
+.quickDoor {
+  margin-top: 30px;
+  border-top: 1px solid var(--stroke);
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 14px 0;
+}
+.quickDoor .minor {
+  padding: 8px 0;
+}
+.raceInvite,
+.scope,
+.reportStrip {
+  padding: 14px;
+  margin: 0 0 14px;
+  gap: 10px;
+}
+.scope {
+  font-size: 14px;
+}
+.scope button {
+  flex-shrink: 0;
+}
+.raceInvite .avatar {
+  width: 36px;
+}
+.reportStrip .icon:first-child {
+  color: #ffe479;
+}
+.reportStrip .icon:last-child {
+  margin-left: auto;
+}
+.scoreGrid {
+  gap: 6%;
+  margin: 26px 0 20px;
+}
+.board {
+  padding: 0;
+  list-style: none;
+  margin: 10px 0 0;
+}
+.board li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--stroke);
+  min-height: 66px;
+}
+.board li > b {
+  color: #a2b0ca;
+  font: 600 16px var(--display);
+  width: 22px;
+  text-align: center;
+}
+.board .avatar {
+  width: 36px;
+}
+.board span {
+  flex: 1;
+  font-weight: 570;
+  overflow-wrap: anywhere;
+}
+.board small {
+  display: block;
+  font-size: 12px;
+  color: var(--dim);
+  font-weight: 400;
+}
+.board strong {
+  font: 650 17px var(--display);
+  font-variant-numeric: tabular-nums;
+  max-width: 45%;
+  overflow-wrap: anywhere;
+}
+.board .gold {
+  color: #ffdd7a;
+}
+.board .self span {
+  color: #a9d1ff;
+}
+.past {
+  border-bottom: 1px solid var(--stroke);
+  padding: 12px 0;
+}
+.past summary {
+  cursor: pointer;
+  padding: 5px 0;
+}
+.past button {
+  margin-top: 10px;
+}
+.newCustom {
+  display: grid;
+  gap: 16px;
+  margin-top: 32px;
+}
+.newCustom label,
+#panel label {
+  font-size: 15px;
+}
+.newCustom input,
+.newCustom select,
+#panel label input,
+#panel label select {
+  margin-top: 6px;
+}
+.fieldPair {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 14px;
+}
+.raceNumber,
+.selectFriend,
+.plan {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+}
+.raceNumber input {
+  flex: 1;
+  font-size: 28px !important;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+.selectFriend input,
+.plan input[type='checkbox'] {
+  appearance: auto;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--y);
+  margin: 0;
+  cursor: pointer;
+}
+.selectFriend {
+  padding: 8px 0;
+  cursor: pointer;
+}
+.selectFriend input {
+  margin-left: auto;
+}
+.selectFriend .avatar {
+  width: 38px;
+}
+.plan input[type='time'] {
+  width: 48%;
+  margin-left: auto;
+}
+.reportItem {
+  display: grid;
+  gap: 7px;
+  padding: 18px 0;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--stroke);
+  overflow-wrap: anywhere;
+}
+.reportItem strong {
+  font-size: 20px;
+}
+.reportItem small {
+  color: #ffdf76;
+}
+.reportItem p {
+  font-size: 15px;
+}
+.minorHead {
+  margin: 26px 0 14px;
+}
+@media (max-width: 1030px) {
+  .sports {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sport {
+    padding: 16px;
+    gap: 12px;
+  }
+}
+@media (max-width: 700px) {
+  .top .tools {
+    gap: 12px;
+  }
+  .top .tools nav {
+    gap: 13px;
+  }
+  .top .tools .iconBtn {
+    display: none;
+  }
+  .top .tools .create {
+    padding: 4px 8px;
+  }
+  .top .tools .create .icon {
+    width: 15px;
+  }
+  .arena {
+    padding-top: 0;
+  }
+  .raceBanner,
+  .raceBanner.inside,
+  .raceBanner.activeRace {
+    padding: 25px 20px;
+    min-height: 350px;
+    align-items: flex-start;
+    background-position: 78% center;
+    border-radius: 21px;
+  }
+  .raceBanner:before {
+    background:
+      linear-gradient(165deg, #071539fb, #0a1b46ca 27%, transparent 67%),
+      linear-gradient(0deg, #040d2e9a, transparent 30%);
+  }
+  .raceBanner > div {
+    width: 100%;
+    position: static;
+    padding-bottom: 54px;
+  }
+  .raceBanner h1,
+  .raceBanner.inside h1,
+  .raceBanner.activeRace h1 {
+    font-size: clamp(23px, 6.4vw, 32px);
+    margin: 10px 0;
+    letter-spacing: 0;
+  }
+  .raceBanner p {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #fff;
+    max-width: 100%;
+    text-shadow: 0 1px 5px #000;
+  }
+  .raceBanner small {
+    font-size: 14px;
+  }
+  .raceBanner .primary {
+    position: absolute;
+    bottom: 21px;
+    left: 20px;
+    margin: 0;
+    height: 47px;
+    font-size: 16px;
+    padding: 0 18px;
+  }
+  .raceSide {
+    position: absolute;
+    bottom: 21px;
+    right: 13px;
+    padding: 10px;
+    min-height: 47px;
+  }
+  .raceBanner.inside {
+    min-height: 274px;
+  }
+  .raceBanner.activeRace {
+    min-height: 310px;
+  }
+  .raceSection {
+    margin: 20px 0 10px;
+  }
+  .raceSection h2,
+  .scoreGrid h2,
+  .minorHead,
+  .newCustom h2 {
+    font-size: 18px;
+  }
+  .sports {
+    gap: 10px;
+  }
+  .sport {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+    gap: 8px;
+    border-radius: 16px;
+  }
+  .sport strong {
+    font-size: 17px;
+  }
+  .sport small {
+    font-size: 13px;
+    margin-top: 2px;
+  }
+  .sportMark {
+    width: 35px;
+    height: 35px;
+  }
+  .sportMark svg {
+    width: 21px;
+  }
+  .sport > .icon {
+    display: none;
+  }
+  .moreRaces,
+  .scoreGrid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .raceTile {
+    display: flex;
+    gap: 12px;
+  }
+  .moreRaces {
+    gap: 2px;
+  }
+  .quickDoor {
+    margin-top: 20px;
+    gap: 7px;
+  }
+  .quickDoor .minor {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .board li {
+    padding: 9px 0;
+    min-height: 57px;
+  }
+  .reportStrip {
+    font-size: 15px;
+  }
+  .reportStrip small {
+    font-size: 13px;
+  }
+  .reportItem strong {
+    font-size: 18px;
+  }
+}
+@media (max-width: 385px) {
+  .top .tools,
+  .top .tools nav {
+    gap: 8px;
+  }
+  .top .tools .create .icon {
+    display: none;
+  }
+  .top .tools .create {
+    padding: 3px 7px;
+  }
+  .top .tools nav a {
+    font-size: 14px;
+  }
+  .quickDoor .minor {
+    font-size: 13px;
+  }
+}
+.top nav i {
+  left: auto;
+  right: -5px;
+  top: -2px;
+  min-width: 7px;
+  height: 7px;
+  padding: 0;
+  border-radius: 6px;
+  font-size: 0;
+}
+.raceBanner.activeRace h1,
+.raceBanner.inside h1 {
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+.yesterday {
+  color: #ffdf8c;
+  font-weight: 550;
+  line-height: 1.5;
+  font-size: 16px;
+  margin: 15px 0 8px;
+  overflow-wrap: anywhere;
+}
+.reportItem .note {
+  margin: 5px 0 0;
+  color: #ffe196;
+}
+.raceBanner .raceSide {
+  background: #031330ab;
+  border-radius: 30px;
+}
+.directSports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.board small:empty {
+  display: none;
+}
+@media (max-width: 700px) {
+  .raceBanner {
+    background-position: 85% center;
+  }
+  .raceBanner.inside .primary,
+  .raceSide {
+    font-size: 15px;
+    bottom: 16px;
+  }
+  .raceSide {
+    right: 15px;
+    padding: 0 16px;
+  }
+  .raceBanner h1 {
+    max-width: 100%;
+  }
+  .scoreGrid {
+    margin-top: 18px;
+  }
+}
+.demoLink {
+  display: inline-flex;
+  align-items: center;
+}
+.raceView .reportStrip {
+  margin-top: 18px;
+}
+@media (max-width: 385px) {
+  .raceBanner .demoLink {
+    font-size: 14px;
+    right: 12px;
+    padding: 0 10px;
+  }
+  .raceBanner .primary {
+    left: 12px;
+    padding: 0 12px;
+  }
+  .raceBanner .raceSide {
+    right: 12px;
+    padding: 0 10px;
+  }
+}

@@ -32,7 +32,7 @@ async function page(name) {
   p.on('response', (r) => {
     if (r.status() >= 400) errors.push(r.status() + ' ' + r.url());
   });
-  await p.goto(url);
+  await p.goto(url + '/#/quick');
   await p.waitForSelector('.duo');
   await post(p, 'profile', { name, avatar: name === '小北' ? 1 : 2 });
   await p.reload();
@@ -139,7 +139,7 @@ try {
   console.log(
     'simulated model, pairing, delegated prediction and feedback UI OK',
   );
-  await c.goto(url);
+  await c.goto(url + '/#/quick');
   await c.waitForSelector('.duo');
   await tap(c, 0);
   await click(c, 'seek');

@@ -31,10 +31,13 @@ export async function offerLink(path, wifi, room, valid) {
   const local = location.hostname === '127.0.0.1' && !wifi;
   const data = await request('link', { path: '#/' + path, wifi });
   if (!valid()) return;
-  const isRound = path.startsWith('r/');
+  const isEntry = path.startsWith('entry/');
+  const isRound = isEntry || path.startsWith('r/');
   const payload = {
     title: '一拍',
-    text: inviteText(isRound ? room : null),
+    text: isEntry
+      ? '一起参加每日比赛，加入后每天看排名。'
+      : inviteText(isRound ? room : null),
     url: data.url,
   };
   const native =

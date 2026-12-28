@@ -1,3 +1,15 @@
+import {
+  demoPage,
+  directGames,
+  arenaPage,
+  invites as raceInvites,
+  createPage,
+  racePage,
+  reportsPage,
+  raceAction,
+  landing,
+} from './races.mjs';
+let race;
 import { frontCard, agentAction } from './agent.mjs';
 import { isGuess, topicCount } from './shared/registry.mjs';
 import { offerLink } from './invites.mjs';
@@ -44,7 +56,9 @@ const friends = () => state.edges.filter((x) => x.status === 'friend');
 const byId = (x) => state.edges.find((p) => p.id === x);
 const invites = () => state.feed.filter((r) => !r.played);
 const inbox = () =>
-  invites().length + state.edges.filter((p) => p.status === 'pending').length;
+  state.arena.invited.length +
+  invites().length +
+  state.edges.filter((p) => p.status === 'pending').length;
 const empty = (t, ctl = '') =>
   '<div class="empty"><p>' + esc(t) + '</p>' + ctl + '</div>';
 const mini = (a, t) => b(a, t, 'soft mini');
@@ -70,12 +84,19 @@ const nav = (u, t) =>
         : '',
   );
 function layout(content, cls = '') {
-  if (route === '') cls = 'home';
+  if (route === 'quick') cls = 'home';
   const me = state.me;
   const brand = link('', '<img src="art/logo.svg" alt="">一拍', 'logo');
   const n =
     '<nav>' +
     nav('friends', '朋友' + (inbox() ? '<i>' + inbox() + '</i>' : '')) +
+    nav(
+      'reports',
+      '战报' +
+        (state.arena.reports.some((x) => !x.seen)
+          ? '<i aria-label="有未读战报"></i>'
+          : ''),
+    ) +
     '</nav>';
   const search = state.list.length
     ? symbol('search', 'search', '搜索玩法')
@@ -86,7 +107,11 @@ function layout(content, cls = '') {
     '<div class="tools">' +
     search +
     n +
-    link('create', ic('add') + '创作', 'create') +
+    link(
+      route === 'quick' ? 'studio' : 'create',
+      ic('add') + '创建',
+      'create',
+    ) +
     '<a href="#/mine" class="face" aria-label="我的">' +
     avatar(me) +
     '</a></div></header><main class="wrap ' +
@@ -118,7 +143,7 @@ const cards = (arr) =>
     .join('') +
   '</div>';
 function discover() {
-  const home = route === '';
+  const home = route === 'quick' || route === '';
   const list = home
     ? catalog.filter((x) => x.home && x.kind !== 'know')
     : catalog;
@@ -172,6 +197,7 @@ function discover() {
               'entry incoming',
             )
           : '';
+  if (route === '') return layout(arenaPage(state, incoming), 'arena');
   layout(
     incoming +
       (home ? frontCard(state.card) : '') +
@@ -183,7 +209,7 @@ function discover() {
         : '') +
       (route === 'community'
         ? community ||
-          empty('这里还没有作品', link('create', '创作', 'primary'))
+          empty('这里还没有作品', link('studio', '创作', 'primary'))
         : home
           ? community
           : ''),
@@ -267,6 +293,7 @@ function encounter() {
 function people() {
   if (
     !state.intro &&
+    !state.arena.invited.length &&
     !state.edges.length &&
     !state.feed.some((r) => r.state !== 'solo')
   ) {
@@ -291,6 +318,7 @@ function people() {
     rooms = state.feed.filter((r) => r.state !== 'solo');
   layout(
     title('朋友', b('add', ic('add') + '加朋友', 'primary')) +
+      raceInvites(state) +
       encounter() +
       (pending.length
         ? sub('好友申请') + pending.map((p) => person(p)).join('')
@@ -371,7 +399,7 @@ function mine() {
         ? works ||
           empty(
             '给喜欢的游戏加点自己的想法。',
-            link('create', '创作玩法', 'primary'),
+            link('studio', '创作玩法', 'primary'),
           )
         : arg === 'likes'
           ? likes.length
@@ -426,7 +454,8 @@ function instructions() {
 function choose(to = '') {
   panel(
     to ? '选一个游戏挑战 ' + byId(to).name : '找个游戏',
-    '<input type="search" placeholder="搜索游戏、作者或玩法" aria-label="搜索"><section id="matches"></section>',
+    (to ? directGames(to) : '') +
+      '<input type="search" placeholder="搜索游戏、作者或玩法" aria-label="搜索"><section id="matches"></section>',
   );
   const input = $('#panel input');
   input.oninput = () => {
@@ -732,7 +761,7 @@ async function share(path, wifi = false) {
 async function navigate() {
   const epoch = ++serial,
     old = route;
-  if (!['r', 'g', 'create', 'edit'].includes(old))
+  if (!['r', 'g', 'studio', 'create', 'edit'].includes(old))
     returnTo = (old || '') + (arg ? '/' + arg : '');
   const [u, v, w] = location.hash.slice(2).split('/');
   route = u || '';
@@ -740,6 +769,7 @@ async function navigate() {
   opponent = null;
   arg = v || '';
   room = null;
+  race = null;
   current = null;
   preview = false;
   toPlayer = '';
@@ -751,7 +781,24 @@ async function navigate() {
     const data = await request('boot');
     if (epoch !== serial) return;
     state = data;
-    if (['', 'official', 'community'].includes(route)) discover();
+    if (['', 'quick', 'official', 'community'].includes(route)) discover();
+    else if (route === 'demo') demoPage(layout);
+    else if (route === 'race') {
+      const loaded = await request('race/' + encodeURIComponent(arg));
+      if (epoch !== serial) return;
+      race = loaded;
+      layout(racePage(state, race), 'arena raceView');
+    } else if (route === 'entry') {
+      const info = await request('entry/' + encodeURIComponent(arg));
+      if (epoch !== serial) return;
+      if (info.joined) return go('race/' + info.id);
+      layout(landing(info), 'arena raceView');
+    } else if (route === 'reports') {
+      layout(reportsPage(state), 'arena raceView');
+      if (data.arena.reports.some((x) => !x.seen))
+        await request('race/read', {});
+    } else if (route === 'create' && !arg)
+      layout(createPage(), 'arena raceView');
     else if (route === 'friends') people();
     else if (route === 'mine') mine();
     else if (route === 'g')
@@ -764,7 +811,7 @@ async function navigate() {
       if (epoch !== serial) return;
       people();
       panel('加朋友', person(p, byId(p.id)?.status));
-    } else if (route === 'create' || route === 'edit') {
+    } else if (route === 'studio' || route === 'create' || route === 'edit') {
       const existing =
         route === 'edit' ? state.mine.find((g) => g.id === arg) : null;
       if (route === 'edit' && !existing) throw Error('找不到你的草稿');
@@ -854,7 +901,7 @@ const renderEditor = () => {
 async function checkJob() {
   if (
     checking ||
-    !['create', 'edit'].includes(route) ||
+    !['studio', 'create', 'edit'].includes(route) ||
     preview ||
     state?.job?.state !== 'working'
   )
@@ -917,6 +964,15 @@ function testPlay() {
   );
 }
 async function act(a, x, btn) {
+  if (a.startsWith('race-'))
+    return raceAction(a.slice(5), x, {
+      state,
+      r: race,
+      refresh: navigate,
+      share,
+      arg,
+      route,
+    });
   switch (a) {
     case 'close':
       return close();
@@ -1038,7 +1094,7 @@ async function act(a, x, btn) {
         a,
         state,
         navigate,
-        () => (route === '' ? navigate() : go('')),
+        () => (route === 'quick' ? navigate() : go('quick')),
         btn,
       );
     case 'seek': {
@@ -1320,7 +1376,26 @@ setInterval(async () => {
           r.delegated !== room.delegated)
       )
         showRoom(r);
-    } else if (['friends', '', 'community', 'mine'].includes(route)) {
+    } else if (route === 'race' && race) {
+      const [data, next] = await Promise.all([
+        request('boot'),
+        request('race/' + arg),
+      ]);
+      if (
+        epoch === serial &&
+        !modal.open &&
+        (JSON.stringify(next) !== JSON.stringify(race) ||
+          data.arena.clock.day !== state.arena.clock.day ||
+          JSON.stringify(data.arena.reports) !==
+            JSON.stringify(state.arena.reports))
+      ) {
+        state = data;
+        race = next;
+        layout(racePage(state, race), 'arena raceView');
+      }
+    } else if (
+      ['friends', '', 'quick', 'community', 'mine', 'reports'].includes(route)
+    ) {
       const data = await request('boot');
       if (
         epoch === serial &&
@@ -1331,6 +1406,8 @@ setInterval(async () => {
       ) {
         state = data;
         if (route === 'friends') people();
+        else if (route === 'reports')
+          layout(reportsPage(state), 'arena raceView');
         else if (route === 'mine') mine();
         else discover();
       }
