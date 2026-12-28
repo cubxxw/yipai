@@ -1,0 +1,1118 @@
+import { ending } from './shared/story.mjs';
+import {
+  app,
+  $,
+  modal,
+  esc,
+  ic,
+  b,
+  link,
+  title,
+  img,
+  avatar,
+  avatars,
+  id,
+  request,
+  copy,
+  panel,
+  toast,
+  go,
+  close,
+} from './ui.mjs';
+import { base, catalog, randomRound, rules } from './shared/rules.mjs';
+import { play, result, stop, previewRound } from './play.mjs';
+import { editor, read, aiPanel, importAI, aiPrompt } from './studio.mjs';
+let state,
+  route,
+  arg,
+  current,
+  room,
+  editing,
+  preview = false,
+  serial = 0,
+  returnTo = '',
+  linkURL = '',
+  previousQ = -1;
+const games = () => [...catalog, ...state.list];
+const game = (k) => games().find((g) => g.id === k);
+const friends = () => state.edges.filter((x) => x.status === 'friend');
+const byId = (x) => state.edges.find((p) => p.id === x);
+const invites = () => state.feed.filter((r) => !r.played);
+const inbox = () =>
+  invites().length + state.edges.filter((p) => p.status === 'pending').length;
+const empty = (t, ctl = '') =>
+  '<div class="empty"><p>' + esc(t) + '</p>' + ctl + '</div>';
+const mini = (a, t) => b(a, t, 'soft mini');
+const symbol = (a, n, t) => b(a, ic(n), 'iconBtn', t);
+const row = (html) => '<div class="row">' + html + '</div>';
+const sub = (h, action = '', icon = '') =>
+  '<div class="row between sub"><h2>' +
+  (icon ? ic(icon) : '') +
+  esc(h) +
+  '</h2>' +
+  action +
+  '</div>';
+const nav = (u, t) =>
+  link(
+    u,
+    t,
+    !u
+      ? ['', 'official', 'community'].includes(route)
+        ? 'active'
+        : ''
+      : route === u
+        ? 'active'
+        : '',
+  );
+function layout(content, cls = '') {
+  const me = state.me;
+  const brand = link('', '<img src="art/logo.svg" alt="">一拍', 'logo');
+  const n =
+    '<nav>' +
+    nav('friends', '朋友' + (inbox() ? '<i>' + inbox() + '</i>' : '')) +
+    '</nav>';
+  const search = state.list.length
+    ? symbol('search', 'search', '搜索玩法')
+    : '';
+  app.innerHTML =
+    '<header class="top wrap">' +
+    brand +
+    '<div class="tools">' +
+    search +
+    n +
+    link('create', ic('add') + '创作', 'create') +
+    '<a href="#/mine" class="face" aria-label="我的">' +
+    avatar(me) +
+    '</a></div></header><main class="wrap ' +
+    cls +
+    '">' +
+    content +
+    '</main>';
+}
+const art = (g) =>
+  g.kind === 'story' && g.config ? g.config.scenes[0].art : g.kind;
+const cards = (arr) =>
+  '<div class="grid">' +
+  arr
+    .map((g) =>
+      link(
+        'g/' + g.id,
+        '<div class="cover"><img src="' +
+          img(art(g)) +
+          '" alt=""><div class="legend"><h3>' +
+          esc(g.title) +
+          '</h3>' +
+          (!g.official ? '<small>' + esc(g.author) + '</small>' : '') +
+          '</div>' +
+          ic('start') +
+          '</div>',
+        'tile',
+      ),
+    )
+    .join('') +
+  '</div>';
+function feature() {
+  const g = base('meet');
+  return (
+    '<div class="hero">' +
+    link(
+      'g/meet',
+      '<img src="' +
+        img('title-meet') +
+        '" alt="' +
+        g.title +
+        '"><p>同一片海，你们会在哪里碰面？</p><span class="primary">' +
+        ic('start') +
+        '马上玩</span>',
+      'banner',
+    ) +
+    '</div>'
+  );
+}
+function discover() {
+  const home = route === '';
+  const list = home ? catalog.filter((x) => x.kind !== 'meet') : catalog;
+  const community = state.list.length
+    ? sub(
+        '玩家创作',
+        home && state.list.length > 6
+          ? link('community', '全部' + ic('right'), 'minor')
+          : '',
+      ) + cards(home ? state.list.slice(0, 6) : state.list)
+    : '';
+  const call = invites()[0];
+  const incoming =
+    home && call
+      ? link(
+          'r/' + call.id,
+          avatar(call.players[0]) +
+            '<strong class="grow">' +
+            esc(call.players[0].name) +
+            ' 邀你玩「' +
+            esc(call.game.title) +
+            '」</strong>' +
+            ic('right'),
+          'entry incoming',
+        )
+      : '';
+  layout(
+    incoming +
+      (home ? feature() : '') +
+      (route !== 'community' ? sub('一拍出品') + cards(list) : '') +
+      (route === 'community'
+        ? community ||
+          empty('这里还没有作品', link('create', '创作', 'primary'))
+        : home
+          ? community
+          : ''),
+  );
+}
+const who = (p) => (p.id === state.me.id ? '你' : p.name);
+const caption = (r) =>
+  r.state === 'solo'
+    ? '个人练习'
+    : r.players
+        .map(who)
+        .concat(r.recipient && r.state === 'open' ? [who(r.recipient)] : [])
+        .join('、');
+const logs = (arr) =>
+  arr
+    .map((r) =>
+      link(
+        'r/' + r.id,
+        '<img src="' +
+          img(r.game.kind) +
+          '" alt=""><div class="grow"><h3>' +
+          esc(r.game.title) +
+          '</h3><p>' +
+          esc(caption(r)) +
+          ' · ' +
+          new Date(r.updated).toLocaleString('zh-CN', {
+            month: 'numeric',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          }) +
+          '</p></div><span class="minor">' +
+          (r.state === 'open' ? (r.played ? '等待回应' : '轮到你') : '看结果') +
+          ic('right') +
+          '</span>',
+        'entry',
+      ),
+    )
+    .join('');
+function person(p, status = p.status) {
+  const ops =
+    status === 'pending'
+      ? mini('remove:' + p.id, '忽略') +
+        b('friend:' + p.id, '接受', 'primary mini')
+      : status === 'friend'
+        ? symbol('more:' + p.id, 'menu', '查看朋友') +
+          mini('versus:' + p.id, '约一局')
+        : status === 'sent'
+          ? mini('remove:' + p.id, '撤回申请')
+          : p.id === state.me.id
+            ? '你自己'
+            : b('friend:' + p.id, '加好友', 'primary mini');
+  return (
+    '<div class="entry">' +
+    avatar(p) +
+    '<strong class="grow">' +
+    esc(p.name) +
+    '</strong>' +
+    ops +
+    '</div>'
+  );
+}
+function people() {
+  if (!state.edges.length && !state.feed.some((r) => r.state !== 'solo')) {
+    const code = state.me.code;
+    layout(
+      '<div class="inviteCard"><img src="' +
+        img('know') +
+        '" alt=""><h1>一起玩吧</h1><p>我的好友码</p>' +
+        b('mycode', code + ic('copy'), 'mycode') +
+        '<div>' +
+        b('share:f/' + code, ic('group') + '面对面加朋友') +
+        '</div>' +
+        b('add', '输入好友码', 'minor') +
+        '</div>',
+      'narrow',
+    );
+    return;
+  }
+  const pending = state.edges.filter((x) => x.status !== 'friend'),
+    rooms = state.feed.filter((r) => r.state !== 'solo');
+  layout(
+    title('朋友', b('add', ic('add') + '加朋友', 'primary')) +
+      (pending.length
+        ? sub('好友申请') + pending.map((p) => person(p)).join('')
+        : '') +
+      (invites().length ? sub('轮到你了') + logs(invites()) : '') +
+      sub('我的朋友 · ' + friends().length) +
+      (friends().length
+        ? friends()
+            .map((p) => person(p))
+            .join('')
+        : empty(
+            '用好友码或面对面扫码，加上第一个朋友。',
+            b('add', '我的好友码', 'soft'),
+          )) +
+      (rooms.some((r) => r.played)
+        ? sub('一起玩过') + logs(rooms.filter((r) => r.played))
+        : ''),
+    'narrow',
+  );
+}
+function mine() {
+  const m = state.me;
+  const tabs = [
+    ['', '对局'],
+    ['works', '我的创作'],
+    ['likes', '收藏'],
+  ];
+  const works = state.mine
+    .map(
+      (g) =>
+        '<div class="entry"><img src="' +
+        img(g.draft.kind) +
+        '" alt=""><div class="grow"><h3>' +
+        esc(g.draft.title) +
+        '</h3><p>' +
+        (g.published
+          ? '已发布 v' + g.version + (g.changes ? ' · 有新草稿' : '')
+          : '草稿') +
+        '</p></div>' +
+        link('edit/' + g.id, '编辑', 'minor') +
+        (g.published
+          ? link('g/' + g.id, '开玩', 'primary mini') +
+            symbol('manage:' + g.id, 'menu', '管理')
+          : '') +
+        '</div>',
+    )
+    .join('');
+  const likes = games().filter((g) => state.likes.includes(g.id));
+  layout(
+    '<div class="profile">' +
+      avatar(m) +
+      '<div class="grow"><h1>' +
+      esc(m.name) +
+      '</h1><p>好友码 ' +
+      m.code +
+      ' · ' +
+      state.feed.length +
+      ' 局</p></div>' +
+      symbol('profile', 'edit', '编辑资料') +
+      '</div><div class="tabs">' +
+      tabs
+        .map(([k, t]) =>
+          link('mine' + (k ? '/' + k : ''), t, k === arg ? 'active' : ''),
+        )
+        .join('') +
+      '</div>' +
+      (arg === 'works'
+        ? works ||
+          empty(
+            '给喜欢的游戏加点自己的想法。',
+            link('create', '创作玩法', 'primary'),
+          )
+        : arg === 'likes'
+          ? likes.length
+            ? cards(likes)
+            : empty('玩完点爱心，就能在这里找到它。')
+          : logs(state.feed) ||
+            empty('还没有对局。', link('', '去玩一局', 'primary'))),
+    'narrow',
+  );
+}
+function like(g) {
+  return b(
+    'like:' + g.id,
+    ic('heart'),
+    'iconBtn' + (state.likes.includes(g.id) ? ' liked' : ''),
+    '收藏玩法',
+  );
+}
+function instructions() {
+  const g = current,
+    c = g.config;
+  const details = {
+    story: '各自选择，等对方做完决定，就能看到你们一起写出的结局。',
+    number: rules[c.rule] + '。牌面就是分值，三人同号都不得分。最高分赢。',
+    know: '先选自己最喜欢的，再猜对方喜欢的。两人都交卷后揭晓。',
+    clock: '点一下开始，在 ' + c.seconds + ' 秒时再点一下。谁离目标近谁赢。',
+    seek: '按住画面，沿金光方向滑动。谁先摸到 ' + c.count + ' 颗星谁赢。',
+    meet: '点一下你想等人的地方。两人都选完，就能看见彼此的落点。',
+    fire: '按住夜空画一笔。朋友也画完，两朵烟花会一起绽放。',
+  };
+  const src = game(g.base);
+  panel(
+    g.title,
+    '<p>' +
+      esc(details[g.kind]) +
+      '</p><p>' +
+      esc(g.author || '创作预览') +
+      (src ? ' · 改编自「' + esc(src.title) + '」' : '') +
+      '</p>' +
+      (preview || !game(g.id)
+        ? b('close', '继续玩', 'primary full')
+        : row(
+            like(g) +
+              link('create/' + g.id, ic('edit') + '改编', 'soft') +
+              b('share:g/' + g.id, ic('share') + '分享玩法', 'primary'),
+          )),
+  );
+}
+function choose(to = '') {
+  panel(
+    to ? '选一个游戏挑战 ' + byId(to).name : '找个游戏',
+    '<input type="search" placeholder="搜索游戏、作者或玩法" aria-label="搜索"><section id="matches"></section>',
+  );
+  const input = $('#panel input');
+  input.oninput = () => {
+    $('#matches').innerHTML =
+      games()
+        .filter((g) =>
+          (g.title + g.desc + g.author).includes(input.value.trim()),
+        )
+        .map((g) =>
+          link(
+            'g/' + g.id + (to ? '/' + to : ''),
+            '<img src="' +
+              img(g.kind) +
+              '" alt=""><div class="grow"><h3>' +
+              esc(g.title) +
+              '</h3><p>' +
+              esc(g.desc) +
+              '</p></div>' +
+              ic('right'),
+            'entry',
+          ),
+        )
+        .join('') || empty('换个词找找看。');
+  };
+  input.oninput();
+  if (!to) input.focus();
+}
+
+let toPlayer = '',
+  storyRound = null;
+const moreStory = () =>
+  current.kind === 'story' && state.canCompose
+    ? b('sequel', ic('star') + 'AI 续写', 'minor')
+    : '';
+function start(g, r = null, to = '') {
+  if (!g) throw Error('找不到这个玩法，可能已下架。');
+  current = g;
+  room = r;
+  toPlayer = to;
+  const params = r ? r.params : randomRound(g),
+    stamp = id(),
+    epoch = serial;
+  if (
+    !r &&
+    g.kind === 'know' &&
+    g.config.theme === -1 &&
+    params.q === previousQ
+  )
+    params.q = (params.q + 1) % 6;
+  if (g.kind === 'know') previousQ = params.q;
+  let label = ['know', 'meet', 'number', 'story'].includes(g.kind)
+    ? '练习局 · 电脑对手'
+    : '个人挑战';
+  if (to) label = '先玩，再邀请 ' + byId(to).name;
+  if (r)
+    label =
+      r.players[0].name +
+      ' 邀你一起玩' +
+      (g.kind === 'number'
+        ? r.capacity === 3
+          ? ' · 三人局'
+          : ' · 含一位电脑'
+        : '');
+  play(
+    g,
+    params,
+    async (answer) => {
+      const response = r
+        ? await request('join', { id: r.id, answer })
+        : await request('play', {
+            id: g.id,
+            version: g.version,
+            params,
+            answer,
+            stamp,
+          });
+      if (epoch !== serial) return;
+      history.replaceState(null, '', '#/r/' + response.id);
+      route = 'r';
+      arg = response.id;
+      showRoom(response);
+    },
+    { label },
+  );
+}
+function showRoom(r) {
+  room = r;
+  current = r.game;
+  const uid = state.me.id,
+    owner = r.owner === uid,
+    g = r.game;
+  if (!r.played) {
+    start(g, r);
+    return;
+  }
+  if (r.state === 'open') {
+    stop();
+    const n = r.capacity - r.players.length;
+    const canLink = owner && !r.recipient;
+    const names =
+      r.players
+        .map((p) => '<div>' + avatar(p) + '<p>' + esc(who(p)) + '</p></div>')
+        .join('') +
+      Array.from(
+        { length: n },
+        () =>
+          '<div><i>?</i><p>' +
+          esc(r.recipient?.name || '待加入') +
+          '</p></div>',
+      ).join('');
+    layout(
+      '<div class="waiting"><img class="waitcover" alt="" src="' +
+        img(g.kind) +
+        '"><h1>' +
+        esc(g.title) +
+        '</h1><p>还差 ' +
+        n +
+        ' 人揭晓，回来随时看结果</p><div class="players">' +
+        names +
+        '</div>' +
+        (canLink ? b('share:r/' + r.id, ic('share') + '邀请朋友') : '') +
+        link('friends', '查看好友局', 'soft') +
+        (owner ? b('cancel', '撤回本局', 'minor') : '') +
+        '</div>',
+      'narrow',
+    );
+    return;
+  }
+  const main =
+    toPlayer && byId(toPlayer) && r.state === 'solo'
+      ? b('invite:' + toPlayer, ic('send') + '邀请 ' + esc(byId(toPlayer).name))
+      : b(
+          'challenge',
+          ic('share') +
+            (g.kind === 'fire'
+              ? '邀朋友一起画'
+              : g.kind === 'meet'
+                ? '和朋友碰面'
+                : '挑战朋友'),
+        );
+  const extra = r.players.filter((p) => !p.bot && p.id !== uid && !byId(p.id));
+  const pass =
+    r.state === 'solo' ? b('pass', ic('group') + '递给朋友', 'glass') : '';
+  storyRound = r;
+  const controls =
+    row(main + pass) +
+    row(
+      (game(g.id)
+        ? b('replay', ic('swap') + '再来', 'minor') + moreStory()
+        : '') + (extra.length ? b('connect', '加为好友', 'minor') : ''),
+    );
+  result(r, uid, controls);
+}
+function challenge() {
+  const num = current.kind === 'number';
+  panel(
+    '邀请朋友',
+    '<p>沿用你这局的答案，等对方玩完再揭晓。' +
+      (num ? '双人局会加入一位电脑。' : '') +
+      '</p>' +
+      b('invite:link', ic('share') + '生成双人邀请', 'primary full') +
+      (num
+        ? b('invite:three', ic('group') + '三位真人一起玩', 'soft full')
+        : '') +
+      (friends().length
+        ? sub('直接邀请') +
+          friends()
+            .map(
+              (p) =>
+                '<div class="entry">' +
+                avatar(p) +
+                '<strong class="grow">' +
+                esc(p.name) +
+                '</strong>' +
+                mini('invite:' + p.id, '邀请') +
+                '</div>',
+            )
+            .join('')
+        : ''),
+  );
+}
+async function share(path, wifi = false) {
+  const local = location.hostname === '127.0.0.1' && !wifi;
+  const { url, qr } = await request('link', { path: '#/' + path, wifi });
+  linkURL = url;
+  panel(
+    path.startsWith('f/')
+      ? '分享好友码'
+      : path.startsWith('r/')
+        ? '邀请已就绪'
+        : '分享玩法',
+    (local
+      ? '<p>开启后，同一网络的人可访问大厅，直到服务退出。请在可信的 Wi-Fi 下使用。</p>' +
+        b('wifi:' + path, ic('group') + '开启同一 Wi-Fi 扫码', 'primary full')
+      : '<img class="qr" src="' +
+        qr +
+        '" alt="加入二维码"><p>用同一局域网的另一台设备扫码，保持电脑和服务在线。</p>') +
+      '<input aria-label="邀请链接" readonly ' +
+      (local ? 'hidden ' : '') +
+      'value="' +
+      esc(url) +
+      '">' +
+      b(
+        'copy',
+        ic('copy') + (local ? '复制本机链接' : '复制链接'),
+        (local ? 'soft' : 'primary') + ' full',
+      ) +
+      (!local && navigator.share
+        ? b('native', ic('share') + '系统分享', 'soft full')
+        : ''),
+  );
+}
+async function navigate() {
+  const epoch = ++serial,
+    old = route;
+  if (!['r', 'g', 'create', 'edit'].includes(old))
+    returnTo = (old || '') + (arg ? '/' + arg : '');
+  const [u, v, w] = location.hash.slice(2).split('/');
+  route = u || '';
+  arg = v || '';
+  room = null;
+  current = null;
+  preview = false;
+  toPlayer = '';
+  close();
+  stop();
+  $('#toast').hidden = true;
+  window.scrollTo(0, 0);
+  try {
+    const data = await request('boot');
+    if (epoch !== serial) return;
+    state = data;
+    if (['', 'official', 'community'].includes(route)) discover();
+    else if (route === 'friends') people();
+    else if (route === 'mine') mine();
+    else if (route === 'g')
+      start(game(arg), null, byId(w)?.status === 'friend' ? w : '');
+    else if (route === 'r') {
+      const r = await request('room/' + encodeURIComponent(arg));
+      if (epoch === serial) showRoom(r);
+    } else if (route === 'f') {
+      const p = await request('person/' + encodeURIComponent(arg));
+      if (epoch !== serial) return;
+      people();
+      panel('加朋友', person(p, byId(p.id)?.status));
+    } else if (route === 'create' || route === 'edit') {
+      const existing =
+        route === 'edit' ? state.mine.find((g) => g.id === arg) : null;
+      if (route === 'edit' && !existing) throw Error('找不到你的草稿');
+      const source = existing
+        ? game(existing.base)
+        : game(arg) || base('number');
+      const def = structuredClone(existing?.draft || source);
+      if (!existing)
+        def.title = arg
+          ? def.title.slice(0, 12) + ' · 改编'
+          : '我的' + def.title;
+      editing = {
+        definition: def,
+        base: existing ? existing.base : arg ? source.id : null,
+        id: existing?.id,
+      };
+      details = false;
+      renderEditor();
+      if (state.job && state.job.state !== 'working') await acceptJob();
+    } else throw Error('没有这个页面');
+  } catch (e) {
+    app.innerHTML =
+      '<main class="wrap narrow">' +
+      empty(
+        e.message,
+        link('', '回大厅', 'primary') + b('retry', '重新加载', 'soft'),
+      ) +
+      '</main>';
+  }
+}
+let details = false,
+  checking = false;
+const renderEditor = () => {
+  preview = false;
+  stop();
+  const { job, canCompose } = state,
+    g = editing.definition;
+  if (job?.state === 'working') {
+    layout(
+      '<div class="composing"><div class="orbit"><img src="art/logo.svg"></div><h2>正在写这局游戏</h2><p>做好会自动试玩。离开页面也会存进草稿。</p>' +
+        b('halt', '停止创作', 'minor') +
+        '</div>',
+      'narrow',
+    );
+    return;
+  }
+  if (details || !canCompose)
+    layout(editor(editing, game(editing.base), canCompose), 'narrow studio');
+  else {
+    const origin = editing.id ? g : game(editing.base),
+      remix = !!origin;
+    layout(
+      '<div class="compose">' +
+        (remix
+          ? '<div class="seed"><img src="' +
+            img(art(origin)) +
+            '"><strong>' +
+            esc(origin.title) +
+            '</strong></div>'
+          : '') +
+        '<h1>' +
+        (remix ? '想怎么玩出新花样？' : '想和朋友玩什么？') +
+        '</h1><div class="composer"><textarea rows="3" maxlength="800" aria-label="玩法想法" placeholder="' +
+        (remix
+          ? '比如，换个结局，让输的人赢回来'
+          : '比如，两个人合开一家只在深夜营业的猫咪旅馆……') +
+        '" id="idea"></textarea><div class="row between"><small>由本机 Codex 创作</small>' +
+        b('compose', ic('start') + '生成试玩', 'primary') +
+        '</div></div>' +
+        '<div class="row between">' +
+        b('manual', remix ? '自己改规则' : '从现成玩法改编', 'minor') +
+        (editing.id ? b('preview', ic('start') + '试玩草稿', 'minor') : '') +
+        '</div></div>',
+      'narrow',
+    );
+    const box = $('#idea');
+    box.value = sessionStorage.getItem('idea' + location.hash) || '';
+    box.oninput = () =>
+      sessionStorage.setItem('idea' + location.hash, box.value);
+    box.onkeydown = (e) => {
+      if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) {
+        e.preventDefault();
+        $('[data-a=compose]').click();
+      }
+    };
+    box.focus({ preventScroll: true });
+  }
+};
+async function checkJob() {
+  if (
+    checking ||
+    !['create', 'edit'].includes(route) ||
+    preview ||
+    state?.job?.state !== 'working'
+  )
+    return;
+  checking = true;
+  const ep = serial;
+  try {
+    const data = await request('boot');
+    if (ep !== serial || state.job?.state !== 'working') return;
+    state = data;
+    if (!data.job) {
+      renderEditor();
+      toast('创作服务已重启，请重新生成');
+      return;
+    }
+    if (data.job.state !== 'working') await acceptJob();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    checking = false;
+  }
+}
+setInterval(checkJob, 1200);
+async function acceptJob() {
+  const res = state.job;
+  if (!res || res.state === 'working') return;
+  await request('received', {});
+  state.job = null;
+  if (res.state === 'error') {
+    renderEditor();
+    toast(res.message);
+    return;
+  }
+  const d = state.mine.find((x) => x.id === res.id);
+  if (!d) return;
+  sessionStorage.removeItem('idea' + location.hash);
+  editing = { definition: d.draft, id: d.id, base: d.base };
+  route = 'edit';
+  arg = d.id;
+  history.replaceState(null, '', '#/edit/' + arg);
+  details = false;
+  testPlay();
+}
+function testPlay() {
+  const g = (editing.definition = $('.form') ? read() : editing.definition),
+    p = randomRound(g);
+  current = g;
+  preview = true;
+  window.scrollTo(0, 0);
+  play(
+    g,
+    p,
+    (a) =>
+      result(
+        previewRound(g, p, state.me, a),
+        state.me.id,
+        row(b('previewBack', '再改改', 'glass') + b('publish', '发布玩法')),
+      ),
+    { label: '创作预览', exit: 'previewBack' },
+  );
+}
+async function act(a, x, btn) {
+  switch (a) {
+    case 'close':
+      return close();
+    case 'retry':
+      return navigate();
+    case 'exit':
+      return go(returnTo);
+    case 'search':
+      return choose();
+    case 'versus':
+      return choose(x);
+    case 'instructions':
+      return instructions();
+    case 'pass': {
+      const original = room;
+      const first = {
+        ...room.players.find((p) => p.id === state.me.id),
+        name: '先手',
+      };
+      const third =
+        current.kind === 'number'
+          ? room.players.filter((p) => p.bot).slice(0, 1)
+          : [];
+      play(
+        current,
+        room.params,
+        (answer) => {
+          const second = { id: 'guest', name: '后手', answer };
+          storyRound = {
+            ...original,
+            state: 'pass',
+            players: [first, second, ...third],
+          };
+          result(
+            storyRound,
+            'both',
+            row(b('again', '再来一局') + link('', '回大厅', 'glass')) +
+              row(moreStory() + b('exitPass', '个人成绩', 'minor')),
+          );
+        },
+        { label: '轮到第二位朋友了', exit: 'exitPass' },
+      );
+      return;
+    }
+    case 'sequel': {
+      const cfg = current.config;
+      const [i, j] = storyRound.players.map((p) => ending(cfg, p.answer.steps));
+      const end = cfg.payoffs[i * cfg.endings.length + j];
+      const idea =
+        '接着这个双人 story 游戏已经发生的结局，写下一集。两人的行动是' +
+        cfg.endings[i] +
+        '和' +
+        cfg.endings[j] +
+        '。刚才的结果是' +
+        end.title +
+        '，' +
+        end.text +
+        '。从这个结果直接开场，提出一个出乎意料的全新难题。写四种可玩的新结局和一个新标题。';
+      await request('compose', { idea, base: current.id, source: current });
+      return go('create/' + current.id);
+    }
+    case 'exitPass':
+      return showRoom(room);
+    case 'again': {
+      const params = randomRound(current);
+      play(
+        current,
+        params,
+        (first) => {
+          play(
+            current,
+            params,
+            (second) => {
+              storyRound = {
+                ...room,
+                params,
+                state: 'pass',
+                players: [
+                  { id: 'first', name: '先手', answer: first },
+                  { id: 'guest', name: '后手', answer: second },
+                  ...previewRound(
+                    current,
+                    params,
+                    state.me,
+                    first,
+                  ).players.slice(2),
+                ],
+              };
+              result(
+                storyRound,
+                'both',
+                row(b('again', '再来一局') + link('', '回大厅', 'glass')) +
+                  row(moreStory()),
+              );
+            },
+            { label: '轮到第二位朋友了', exit: 'exitPass' },
+          );
+        },
+        { label: '第一位先玩，再递给朋友', exit: 'exitPass' },
+      );
+      return;
+    }
+    case 'challenge':
+      return !friends().length && current.kind !== 'number'
+        ? act('invite', 'link', btn)
+        : challenge();
+    case 'connect':
+      return panel(
+        '加为好友',
+        room.players
+          .filter((p) => !p.bot && p.id !== state.me.id)
+          .map((p) => person(p, byId(p.id)?.status))
+          .join(''),
+      );
+    case 'replay':
+      return go('g/' + current.id + (toPlayer ? '/' + toPlayer : ''));
+    case 'invite': {
+      const via = ['link', 'three'].includes(x);
+      const r = await request('invite', {
+        id: room.id,
+        to: via ? null : x,
+        three: x === 'three',
+        stamp: (btn.dataset.stamp ??= id()),
+      });
+      close();
+      history.pushState(null, '', '#/r/' + r.id);
+      route = 'r';
+      arg = r.id;
+      showRoom(r);
+      return via ? share('r/' + r.id) : toast('邀请已送到对方的「朋友」页');
+    }
+    case 'share':
+    case 'wifi':
+      return share(x, a === 'wifi');
+    case 'copy':
+      return copy(linkURL);
+    case 'native':
+      return navigator.share({ title: '一拍', url: linkURL });
+    case 'cancel':
+      return panel(
+        '撤回这局？',
+        '<p>已发出的链接也会失效。</p>' +
+          b('confirmCancel', '确认撤回', 'soft full'),
+      );
+    case 'confirmCancel':
+      await request('cancel', { id: room.id });
+      return go('friends');
+    case 'like': {
+      const on = !state.likes.includes(x);
+      await request('like', { id: x, on });
+      if (on) state.likes.push(x);
+      else state.likes = state.likes.filter((i) => i !== x);
+      document
+        .querySelectorAll('[data-a="like:' + x + '"]')
+        .forEach((el) => el.classList.toggle('liked', on));
+      return toast(on ? '已加入我的收藏' : '已取消收藏');
+    }
+    case 'profile': {
+      const m = state.me;
+      panel(
+        '编辑资料',
+        '<div class="faces">' +
+          avatars
+            .map(
+              (_, i) =>
+                '<label><input type="radio" name="ava" value="' +
+                i +
+                '" ' +
+                (m.avatar === i ? 'checked' : '') +
+                '>' +
+                avatar({ avatar: i }) +
+                '</label>',
+            )
+            .join('') +
+          '</div><input id="name" aria-label="昵称" maxlength="12" value="' +
+          esc(m.name) +
+          '"><p>访客身份保存在当前浏览器。清除网站数据会失去访问权。</p>' +
+          b('update', '保存', 'primary full'),
+      );
+      return;
+    }
+    case 'update':
+      await request('profile', {
+        name: $('#name').value,
+        avatar: +$('#panel input:checked').value,
+      });
+      return navigate();
+    case 'add':
+      return panel(
+        '添加朋友',
+        '<p>我的好友码</p><h1>' +
+          state.me.code +
+          '</h1>' +
+          row(
+            mini('mycode', '复制好友码') +
+              mini('share:f/' + state.me.code, '扫码加好友'),
+          ) +
+          '<input id="code" maxlength="9" placeholder="输入对方的好友码">' +
+          b('friend', '发送申请', 'primary full'),
+      );
+    case 'mycode':
+      return copy(state.me.code);
+    case 'more':
+      return panel(
+        byId(x).name,
+        b('versus:' + x, '约一局', 'primary full') +
+          b('remove:' + x, '解除好友关系', 'soft full'),
+      );
+    case 'remove':
+    case 'friend':
+      await request('friend', {
+        id: x,
+        code: x ? undefined : $('#code').value.trim(),
+        remove: a === 'remove',
+      });
+      if (route === 'f') go('friends');
+      else await navigate();
+      return toast(
+        a === 'remove'
+          ? '已移除'
+          : byId(x)?.status === 'friend'
+            ? '已成为朋友'
+            : '好友申请已更新',
+      );
+    case 'manage':
+      return panel(
+        '管理玩法',
+        b('share:g/' + x, '分享玩法', 'primary full') +
+          b('hide:' + x, '下架并保留草稿', 'soft full'),
+      );
+    case 'hide':
+      await request('hide', { id: x });
+      return navigate();
+    case 'manual':
+      details = true;
+      return renderEditor();
+    case 'smart':
+      editing.definition = read();
+      details = false;
+      return renderEditor();
+    case 'compose': {
+      const idea = $('#idea').value.trim();
+      if (!idea) {
+        $('#idea').focus();
+        return toast('写一句想法就好');
+      }
+      const ep = serial;
+      state.job = await request('compose', {
+        idea,
+        source: editing.base || editing.id ? editing.definition : null,
+        base: editing.base,
+        id: editing.id,
+      }).catch((e) => {
+        state.job = null;
+        throw e;
+      });
+      if (ep === serial) renderEditor();
+      return;
+    }
+    case 'halt':
+      await request('stop', {});
+      state.job = null;
+      return renderEditor();
+    case 'preview':
+      return testPlay();
+    case 'previewBack':
+      return renderEditor();
+    case 'template': {
+      const g = base(x);
+      editing = {
+        definition: { ...structuredClone(g), title: '我的' + g.title },
+        base: x,
+      };
+      return renderEditor();
+    }
+    case 'import':
+      return aiPanel($('.form') ? read() : editing.definition);
+    case 'prompt':
+      return copy(aiPrompt());
+    case 'apply': {
+      const d = importAI();
+      if (d.kind !== editing.definition.kind) {
+        if (editing.id) throw Error('编辑已有作品时，请保持原玩法类型');
+        editing.base = d.kind;
+      }
+      editing.definition = d;
+      close();
+      return renderEditor();
+    }
+    case 'save':
+    case 'publish': {
+      const out = await request('save', {
+        ...editing,
+        definition: preview || !$('.form') ? editing.definition : read(),
+        publish: a === 'publish',
+      });
+      if (a === 'publish') {
+        go('community');
+      } else {
+        go('mine/works');
+      }
+      return;
+    }
+  }
+}
+document.addEventListener('click', async (e) => {
+  if (e.target.closest('a')) close();
+  const btn = e.target.closest('[data-a]');
+  if (!btn || btn.disabled) return;
+  const [a, x] = btn.dataset.a.split(':');
+  btn.disabled = true;
+  try {
+    await act(a, x, btn);
+  } catch (err) {
+    if (err.name !== 'AbortError') toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+window.onhashchange = navigate;
+let updating = false;
+setInterval(async () => {
+  if (updating || document.hidden || !state || modal.open || preview) return;
+  const epoch = serial;
+  updating = true;
+  try {
+    if (route === 'r' && room?.state === 'open' && room.played) {
+      const r = await request('room/' + room.id);
+      if (epoch === serial && r.updated !== room.updated) showRoom(r);
+    } else if (['friends', '', 'community', 'mine'].includes(route)) {
+      const data = await request('boot');
+      if (
+        epoch === serial &&
+        !modal.open &&
+        JSON.stringify(state) !== JSON.stringify(data)
+      ) {
+        state = data;
+        if (route === 'friends') people();
+        else if (route === 'mine') mine();
+        else discover();
+      }
+    }
+  } catch (e) {
+    if (route === 'r' && e.message.includes('撤回')) navigate();
+  } finally {
+    updating = false;
+  }
+}, 3000);
+navigate();

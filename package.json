@@ -1,0 +1,21 @@
+{
+  "name": "yipai-play",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check:browser": "node scripts/browser.mjs"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2",
+    "playwright-core": "1.56.1"
+  }
+}
