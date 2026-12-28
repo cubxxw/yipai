@@ -662,3 +662,289 @@ body:has(.arena) {
 .raceView .raceIdentity {
   margin: 20px 0 10px;
 }
+.weekBar {
+  background: #121f39;
+  border: 1px solid var(--stroke);
+  border-radius: 20px;
+  padding: 16px 20px;
+  margin: 14px auto;
+}
+.weekBar header,
+.weekMessages,
+.modeLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.weekBar header {
+  justify-content: space-between;
+  font-size: 15px;
+}
+.weekBar header strong {
+  color: #ffe18b;
+  font-size: 18px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.weekDays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 12px;
+}
+.weekDay {
+  border: 0;
+  color: #c4d2eb;
+  background: #ffffff09;
+  border-radius: 12px;
+  min-height: 54px;
+  display: grid;
+  gap: 3px;
+  text-align: center;
+  align-content: center;
+  justify-content: stretch;
+  font-size: 14px;
+  padding: 6px 2px;
+  line-height: 1.4;
+}
+.weekDay small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.weekDay > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.weekDay.won {
+  color: #ffe192;
+  background: #ffcb4612;
+}
+.weekDay.lost {
+  color: #8ec5ff;
+  background: #8ec5ff14;
+}
+.weekDay.current {
+  outline: 1px solid #ffdc80;
+}
+.weekDay.later {
+  opacity: 0.68;
+}
+.delegate,
+.inputHint,
+.modeLine,
+.renewal,
+.weekMessages,
+.previousWeeks {
+  margin: 14px 0;
+}
+.delegate {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 600;
+  background: #b2caff0c;
+  border: 1px solid var(--stroke);
+  padding: 13px;
+  border-radius: 15px;
+  color: #f1f6ff;
+}
+.delegate input[type='checkbox'] {
+  appearance: auto;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  width: 21px;
+  height: 21px;
+  flex: none;
+  accent-color: #ffe18b;
+}
+.delegate small,
+.weekMessages span {
+  font-size: 14px;
+  display: block;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.delegate small {
+  margin-top: 4px;
+}
+.modeLine {
+  justify-content: space-between;
+  font-size: 15px;
+}
+.modeLine select {
+  padding: 6px 10px;
+  max-width: 66%;
+  height: 40px;
+  margin: 0;
+  font-size: 15px;
+}
+.weekMessages {
+  padding: 14px 16px;
+  background: #142340;
+  border-radius: 18px;
+}
+.weekMessages .avatar {
+  width: 30px;
+  height: 30px;
+}
+.weekMessages span {
+  flex: 1;
+  color: #eef4ff;
+}
+.previousWeeks summary {
+  cursor: pointer;
+  color: #bfcded;
+  padding: 10px 0;
+}
+.renewal {
+  padding: 18px;
+  border-radius: 20px;
+  background: #142340;
+}
+.renewal p {
+  font-size: 15px;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+.weekTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin: 12px 0;
+}
+.weekTools button {
+  font-size: 15px;
+  min-height: 44px;
+}
+.weekInvite {
+  padding: 16px 12px 0;
+}
+.weekInvite p {
+  margin-bottom: 12px;
+  font-size: 15px;
+}
+.weekHero .raceSide {
+  background: #08162e99;
+  border-radius: 24px;
+}
+.weekHero.inside {
+  min-height: 236px;
+}
+.weekHero h1 {
+  max-width: 17em;
+}
+.weekHero h1 em {
+  color: #ffdc7b;
+  font-style: normal;
+}
+.weekHero.noAction.inside p {
+  margin-bottom: 0;
+}
+.weekTools .minor {
+  padding-inline: 8px;
+}
+.weekTools .minor:hover {
+  background: #ffffff09;
+}
+.weekTools {
+  align-items: center;
+}
+.weekHistory > summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: var(--dim);
+}
+.weekBoard .board small:empty {
+  display: none;
+}
+.inlineConnect summary {
+  font-size: 15px;
+}
+.weekInvite .inlineConnect {
+  margin: 4px 0 12px;
+}
+@media (min-width: 1000px) {
+  .raceView:has(.weekHero) {
+    max-width: 900px;
+    margin: auto;
+  }
+  .weekHero.inside {
+    min-height: 262px;
+  }
+}
+.weekHero .primary {
+  margin-top: 18px;
+}
+.weekHero p {
+  margin-bottom: 0;
+}
+.weekHero + .weekBar {
+  margin-top: 14px;
+}
+.weekBoard .scoreGrid {
+  display: block;
+}
+.weekBoard .board li {
+  padding-block: 10px;
+}
+.weekBoard .scoreGrid h2 {
+  font-size: 17px;
+}
+.weekBoard .scoreGrid {
+  margin-top: 8px;
+}
+@media (max-width: 700px) {
+  .weekBar {
+    padding: 13px 12px;
+    border-radius: 17px;
+  }
+  .weekDays {
+    gap: 4px;
+  }
+  .weekDay {
+    font-size: 13px;
+    border-radius: 9px;
+    min-height: 49px;
+  }
+  .weekDay small {
+    font-size: 11px;
+  }
+  .weekHero.inside {
+    min-height: 214px;
+    padding: 20px 18px;
+  }
+  .weekHero.inside:before {
+    background: linear-gradient(105deg, #051533f2, #07194375 65%, #05152c12);
+  }
+  .weekHero.inside h1 {
+    max-width: 10em;
+    line-height: 1.3;
+    font-size: clamp(23px, 6.7vw, 32px);
+  }
+  .weekHero.inside p {
+    max-width: 74%;
+  }
+  .weekHero.noAction > div {
+    padding-bottom: 0;
+  }
+  .weekHero .primary {
+    margin-top: 0;
+  }
+  .weekInvite {
+    padding: 12px 0 0;
+  }
+  .weekBoard .board li {
+    min-height: 48px;
+  }
+}
+
+#deviceCode,
+#inlineCode {
+  margin-top: 12px;
+  font-size: 16px;
+}

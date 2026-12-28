@@ -200,7 +200,8 @@ async function connect(p, name, ctx) {
   );
   ctx.after(() => client.close());
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 15);
+  assert.equal(tools.length, 16);
+  assert.ok(tools.some((t) => t.name === 'yipai_connect'));
   return async (tool, args = {}, error = false) => {
     const out = await client.callTool({
       name: 'yipai_' + tool,

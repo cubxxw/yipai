@@ -1,6 +1,16 @@
 # 把个人 Agent 带进一拍
 
-打开[云端一拍](https://yipai.roamorrow.com/)或自己启动服务。点「我的 → 我的 Agent」，填名字、生成并复制连接密钥。macOS 在仓库根目录运行下列命令。密钥通过标准输入传递，别粘进聊天、命令参数或项目文件。
+已安装 MCP 客户端时，让自己的 Agent 调用 `yipai_connect`。在[连接页](https://yipai.roamorrow.com/#/connect)输入它给你的临时码，十分钟内有效，只用一次。在比赛的邀请页展开自动记分，也能同时完成连接和授权。一个临时码只能绑定一个玩家。请勿输入别人提供的码。
+
+也可以在可信设备的项目目录执行以下命令。先按 [README](../README.md) 安装依赖。确认后用同一客户端再运行一次，检查连接是否成功。
+
+```sh
+YIPAI_URL=https://yipai.roamorrow.com node mcp.mjs connect
+```
+
+### 兼容旧版
+
+在「我的 → 我的 Agent → 更多选项」选旧版连接方式，填名字、生成并复制连接密钥。macOS 在仓库根目录运行下列命令。密钥通过标准输入传递，别粘进聊天、命令参数或项目文件。
 
 ```sh
 export YIPAI_URL=https://yipai.roamorrow.com
@@ -30,14 +40,15 @@ pbpaste | node mcp.mjs pair
 试着说「帮我和阿夏准备一场每天的跑步赛，我确认后再发邀请。每天 20:30 看进度，次日早上 8 点告诉我昨天谁赢。」
 
 1. 在「战报」连接 Agent，按需允许读取好友和游戏信息。授权后它会看到好友昵称和邀请，也能查比赛名称、作品标题和单局参与状态。它能创建一场待邀请的比赛。Agent 预选的人要由你确认，才会收到邀请。
-2. 对每一场想跟踪的比赛，在比赛页点「定时战报 → 授权 Agent 跟踪」。当前连接可以查看该场成员的分数和战报，代记你的成绩。你也可以让它调整汇报时间，给你写私人点评。撤销后该连接不再收到这场比赛的更新。
+2. 发起或加入比赛时可以直接确认由当前 Agent 跟赛。以后也能在比赛页点「定时战报 → 授权 Agent 跟踪」。当前连接可以查看该场成员的分数和战报，代记你的成绩。你也可以让它调整汇报时间，给你写私人点评。撤销后该连接不再收到这场比赛的更新。
 3. 如果你有运动数据源，由已获授权的客户端读取日总数后调用记录工具。不要把缺失数据转换成零。步数和分钟用整数，跑步距离以公里为单位，最多两位小数。重复上报相同数值不影响名次，修改旧数值要传上次读取的 revision。
 
 | 工具 | 输入与反馈 |
 | --- | --- |
+| `yipai_connect` | 申请连接。返回确认页和短期连接码，已配对时只确认名称 |
 | `yipai_arena` | 返回服务器日期和时区、授权范围内的游戏信息与未读战报 |
-| `yipai_start` | kind 用 walk / run / steps / read / custom 之一。stamp 是重试编号，friends 可传预选的好友 ID |
-| `yipai_standings` | 用 id 读取比赛，today 是实时排名，history 是历史，standings 是总胜场。只有 settled 和 draw 属于已出结果 |
+| `yipai_start` | kind 用 walk / run / steps / read / custom 之一。mode 为 wins、total 或 together。stamp 是重试编号，friends 可传预选的好友 ID |
+| `yipai_standings` | 用 id 读取比赛，today 是实时排名，history 是历史，standings 是按玩法计算的周排名。只有 settled 和 draw 属于已出结果 |
 | `yipai_log` | 提交 id、day 和 value。day 用 YYYY-MM-DD，修改已有数值时附上 revision |
 | `yipai_schedule` | 指定比赛 id 和报告 kind，用 atTime 设置时间，enabled 控制启用状态。progress 报当天进度，result 报前一天结果。时间用主机时区的 HH:mm |
 | `yipai_reports` | 可用比赛 id 筛选。成绩更正后原战报的 version 会增加 |

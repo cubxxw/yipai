@@ -127,7 +127,11 @@ export function platform({
   });
   const { view, room } = matches;
   const arena = leagues({ db, get, run, all, user, ident, key, linked, now });
-  const reports = () => transaction(() => arena.reporter.tick());
+  const reports = () =>
+    transaction(() => {
+      arena.reporter.tick();
+      arena.weekly.settle();
+    });
   const agents = agentService({
     disconnectSports: arena.disconnect,
     sports: agentSports(arena, (uid) => ({
@@ -153,6 +157,23 @@ export function platform({
     matches,
     save: (uid, definition) => handle('save', { definition }, { id: uid }),
   });
+  // The private client credential never travels through a browser or a model.
+  // Only a human with the short-lived code can bind the requesting device.
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS pair_requests(code TEXT PRIMARY KEY, digest TEXT UNIQUE, expires INTEGER)',
+  );
+  function propose() {
+    run('DELETE FROM pair_requests WHERE expires<=?', Number(now()));
+    const token = key() + key(),
+      code = key().slice(0, 10).toUpperCase();
+    run(
+      'INSERT INTO pair_requests VALUES(?,?,?)',
+      hash(code),
+      hash(token),
+      Number(now()) + 600000,
+    );
+    return { token, code };
+  }
   const intros = introductions({ db, get, run, matches, user, ident });
   function transaction(fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -233,6 +254,26 @@ export function platform({
       n = Date.now(),
       id = typeof b.id === 'string' ? b.id : '';
     if (action.startsWith('race/')) {
+      if (action === 'race/renew') arena.weekly.settle();
+      if (b.connectCode && ['race/create', 'race/join'].includes(action)) {
+        // Pair and grant in the same transaction. An invalid invite must not consume the code.
+        const used =
+          action === 'race/create'
+            ? get(
+                'SELECT id FROM contests WHERE owner=? AND stamp=?',
+                uid,
+                b.stamp,
+              )
+            : get(
+                'SELECT id FROM seats WHERE contest=? AND uid=? AND ended IS NULL',
+                id,
+                uid,
+              );
+        if (!used) {
+          handle('confirm-device', { code: b.connectCode }, me);
+          b.tracking = agents.link(uid).id;
+        }
+      }
       if (cloud && ['race/create', 'race/join'].includes(action) && b.nickname)
         run('UPDATE people SET name=? WHERE id=?', line(b.nickname, 12), uid);
       return arena.command(uid, action.slice(5), b);
@@ -325,6 +366,31 @@ export function platform({
       case 'leave':
         intros.leave(uid);
         return { ok: true };
+      case 'confirm-device': {
+        const code = line(b.code, 20).toUpperCase().replace(/[- ]/g, '');
+        const pending = get(
+          'SELECT digest FROM pair_requests WHERE code=? AND expires>?',
+          hash(code),
+          Number(now()),
+        );
+        ok(pending, '连接码无效或已过期，请让自己的 Agent 重新申请');
+        ok(!agents.link(uid), '已经连接了 Agent，更换前请先断开', 409);
+        const agent = key();
+        run(
+          'INSERT INTO agents VALUES(?,?,?,?)',
+          agent,
+          uid,
+          line(b.name || '我的助手', 12),
+          pending.digest,
+        );
+        run('DELETE FROM pair_requests WHERE code=?', hash(code));
+        if (b.contest) {
+          const c = arena.find(b.contest);
+          ok(c && !c.closed, '比赛已经结束');
+          arena.command(uid, 'track', { id: b.contest, on: true });
+        }
+        return { ok: true };
+      }
       case 'pair':
         return agents.register(uid, b.name);
       case 'unpair':
@@ -390,7 +456,7 @@ export function platform({
       if (path === '/healthz' && ['GET', 'HEAD'].includes(req.method))
         return json({
           ok: get('SELECT 1 AS ready').ready === 1,
-          version: '0.5.0',
+          version: '0.6.0',
         });
       if (!path.startsWith('/api/')) {
         if (path === '/SKILL.md' && ['GET', 'HEAD'].includes(req.method)) {
@@ -442,6 +508,10 @@ export function platform({
           cloud ? '请通过个人 Agent 客户端访问' : '仅支持本机 Agent',
           403,
         );
+        if (path === '/api/agent/v1/connect') {
+          await body(req);
+          return json(transaction(propose));
+        }
         const token = /^Bearer ([a-f0-9]{64})$/.exec(
           req.headers.authorization || '',
         )?.[1];
@@ -523,6 +593,7 @@ export function platform({
         403,
       );
       const b = await body(req);
+      if (b.connectCode) ok(cloud || localHost, '请在主机上配对', 403);
       if (cloud && path === '/api/recovery')
         return json(transaction(() => recovery.issue(me.id)));
       if (cloud && path === '/api/recover') {
@@ -530,7 +601,14 @@ export function platform({
         setPlayer(res, session);
         return json({ ok: true });
       }
-      if (['/api/pair', '/api/unpair', '/api/prepare'].includes(path))
+      if (
+        [
+          '/api/pair',
+          '/api/confirm-device',
+          '/api/unpair',
+          '/api/prepare',
+        ].includes(path)
+      )
         ok(
           localHost || (cloud && path !== '/api/prepare'),
           '请从主机管理 Agent',

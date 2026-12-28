@@ -39,7 +39,11 @@ export async function offerLink(path, wifi, room, valid, ready) {
       ? data.race.owner.name +
         ' 邀你比「' +
         data.race.spec.title +
-        '」。今天看排名，明早看谁赢。'
+        (data.race.spec.mode === 'together'
+          ? '」。这周一起出门走走。'
+          : data.race.spec.mode
+            ? '」。从你加入起，比 7 天。'
+            : '」。今天看排名，明早看谁赢。')
       : isEntry
         ? '一起参加每日比赛，加入后每天看排名。'
         : inviteText(isRound ? room : null),

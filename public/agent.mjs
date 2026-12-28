@@ -40,7 +40,33 @@ export function frontCard(card) {
     '</div></div></section>'
   );
 }
-export function agentPage(state) {
+export function devicePage(state) {
+  if (state.agent) return agentPage(state);
+  const contest = location.hash.startsWith('#/race/')
+    ? state.arena.live.find((c) => c.id === location.hash.split('/')[2])
+    : null;
+  panel(
+    '连接我的 Agent',
+    '<p>把下面的请求交给自己的 Agent，再输入它给你的连接码。不要使用别人发来的码。</p>' +
+      b('setup-agent', '复制接入请求', 'soft full') +
+      '<input id="deviceCode" aria-label="一次性连接码" placeholder="输入 10 位连接码" autocomplete="off" autocapitalize="characters" maxlength="15">' +
+      '<p>连接后可创作游戏和处理你委托的猜题。好友、比赛另行授权。</p>' +
+      (contest
+        ? '<label class="delegate"><input type="checkbox" id="withContest" value="' +
+          esc(contest.id) +
+          '" checked><span>一并跟踪「' +
+          esc(contest.spec.title) +
+          '」<small>可看排行、代记本人日总数和安排战报。</small></span></label>'
+        : '') +
+      b('confirm-device', '确认连接', 'primary full') +
+      '<details class="previousWeeks"><summary>更多选项</summary><input aria-label="Agent 名称" id="deviceName" placeholder="我的助手" maxlength="12">' +
+      b('manual-device', '使用旧版密钥连接', 'minor') +
+      '</details>' +
+      (!state.cloud ? b('prepare', '让 Codex 出一题', 'minor') : ''),
+  );
+}
+export function agentPage(state, manual = false) {
+  if (!state.agent && state.canPair && !manual) return devicePage(state);
   const agent = state.agent;
   const policy =
     '<p>配对后可创作游戏、出题和接收你委托的猜题。二选一的反馈能推知答案。比赛和好友需要另外授权。</p>';
@@ -53,7 +79,7 @@ export function agentPage(state) {
               esc(agent.name) +
               ' 已连接</h3>' +
               policy +
-              '<p>在「战报」里开启好友和游戏权限。每场比赛点「定时战报」单独授权。</p>' +
+              '<p>发起或接局时可以一并授权跟赛。在「战报」里单独决定是否允许访问好友和游戏。</p>' +
               b('unpair', '断开连接', 'soft full')
             : '<h3>接入个人 Agent</h3>' +
               policy +
@@ -71,11 +97,32 @@ export function agentPage(state) {
   );
 }
 export async function agentAction(action, state, refresh, home, button) {
+  if (action === 'setup-agent')
+    return copy(
+      '请帮我接入一拍 ' +
+        location.origin +
+        '。先查看 ' +
+        location.origin +
+        '/SKILL.md 。使用一拍的 yipai_connect 或本机客户端 connect，把一次性连接码给我，我自己在一拍确认。不要发送密钥。确认后，检查已授权比赛，用已有数据源同步本人日总数，按比赛计划私下发战报。复用已有调度，缺少能力就说明。只跟进我授权的场次，不替我邀请、留言或复赛。',
+    );
+  if (action === 'manual-device') return agentPage(state, true);
+  if (action === 'confirm-device') {
+    const contest = $('#withContest:checked')?.value;
+    await request('confirm-device', {
+      code: $('#deviceCode').value,
+      name: $('#deviceName').value.trim(),
+      contest,
+    });
+    close();
+    if (location.hash === '#/connect') location.hash = '/reports';
+    else await refresh();
+    return toast(contest ? '已授权本场，等待首次同步' : '连接成功');
+  }
   if (action === 'agent') return agentPage(state);
   if (action === 'pair') {
     const name = $('#botName').value;
     const data = await request('pair', { name });
-    state.agent = { name: data.name };
+    state.agent = (await request('boot')).agent;
     panel(
       '连接 ' + name,
       '<p>密钥只显示一次。复制后在一拍项目目录运行下面的命令，再把 node mcp.mjs 添加到你的 MCP 客户端。</p><pre>pbpaste | ' +

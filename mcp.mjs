@@ -3,7 +3,15 @@ import { eventFeed } from './lib/watch.mjs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { readFileSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  chmodSync,
+  existsSync,
+  renameSync,
+  unlinkSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { catalog } from './public/shared/rules.mjs';
@@ -38,18 +46,64 @@ async function invoke(action, args, token) {
     });
   return data;
 }
-if (process.argv[2] === 'pair') {
+const pending = file + '.pending';
+function credential() {
+  if (existsSync(pending)) {
+    const draft = JSON.parse(readFileSync(pending, 'utf8'));
+    if (!existsSync(file)) return draft.token;
+  }
+  return readFileSync(file, 'utf8').trim();
+}
+async function connect() {
+  if (existsSync(file) || existsSync(pending)) {
+    try {
+      const { name } = await invoke('desk', {}, credential());
+      if (!existsSync(file)) save(credential());
+      return { connected: true, name };
+    } catch (e) {
+      if (e.status !== 403) throw e;
+      if (!existsSync(file)) {
+        const draft = JSON.parse(readFileSync(pending, 'utf8'));
+        if (draft.until > Date.now()) return draft.info;
+      }
+    }
+  }
+  const { code, token } = await invoke('connect', {}, '');
+  const info = {
+    connected: false,
+    open: url.origin + '/#/connect',
+    code: code.slice(0, 5) + '-' + code.slice(5),
+    action:
+      '请在自己的浏览器输入此码。十分钟内有效。确认后直接调用 yipai_arena。',
+  };
+  mkdirSync(dir, { mode: 0o700, recursive: true });
+  writeFileSync(
+    pending,
+    JSON.stringify({ info, token, until: Date.now() + 600000 }),
+    { mode: 0o600 },
+  );
+  chmodSync(pending, 0o600);
+  if (existsSync(file)) renameSync(file, file + '.revoked');
+  return info;
+}
+function save(token) {
+  mkdirSync(dir, { mode: 0o700, recursive: true });
+  writeFileSync(file, token, { mode: 0o600 });
+  chmodSync(file, 0o600);
+  if (existsSync(pending)) unlinkSync(pending);
+}
+if (process.argv[2] === 'connect') {
+  console.log(JSON.stringify(await connect()));
+} else if (process.argv[2] === 'pair') {
   // The pairing value goes through stdin. Do not put it in shell history.
   const token = readFileSync(0, 'utf8').trim();
   if (!/^[a-f0-9]{64}$/.test(token))
     throw Error('请复制连接密钥，再从标准输入传入。');
   const { name } = await invoke('desk', {}, token);
-  mkdirSync(dir, { mode: 0o700, recursive: true });
-  writeFileSync(file, token, { mode: 0o600 });
-  chmodSync(file, 0o600);
+  save(token);
   console.log('已连接 ' + name);
 } else if (['run', 'once', 'sync', 'ack'].includes(process.argv[2])) {
-  const token = readFileSync(file, 'utf8').trim();
+  const token = credential();
   const action = process.argv[2];
   if (action === 'sync' || action === 'ack') {
     const input = readFileSync(0, 'utf8').trim();
@@ -63,7 +117,7 @@ if (process.argv[2] === 'pair') {
     await runner((op, b) => invoke(op, b, token), action === 'run');
   }
 } else if (process.argv[2] === 'watch') {
-  const token = readFileSync(file, 'utf8').trim(),
+  const token = credential(),
     update = eventFeed();
   for (;;) {
     try {
@@ -76,7 +130,7 @@ if (process.argv[2] === 'pair') {
     await new Promise((done) => setTimeout(done, 15000));
   }
 } else {
-  const server = new McpServer({ name: 'yipai', version: '0.5.0' });
+  const server = new McpServer({ name: 'yipai', version: '0.6.0' });
   function tool(action, description, inputSchema, local) {
     server.registerTool(
       'yipai_' + action,
@@ -84,8 +138,10 @@ if (process.argv[2] === 'pair') {
       async (args) => {
         try {
           const data = local
-            ? local()
-            : await invoke(action, args, readFileSync(file, 'utf8').trim());
+            ? await local()
+            : await invoke(action, args, credential());
+          if (!local && !existsSync(file) && existsSync(pending))
+            save(credential());
           return { content: [{ type: 'text', text: JSON.stringify(data) }] };
         } catch (e) {
           return {
@@ -94,7 +150,9 @@ if (process.argv[2] === 'pair') {
               {
                 type: 'text',
                 text:
-                  e.code === 'ENOENT' ? '请先在一拍连接 Agent。' : e.message,
+                  e.code === 'ENOENT'
+                    ? '请先用 yipai_connect 连接。'
+                    : e.message,
               },
             ],
           };
@@ -102,6 +160,12 @@ if (process.argv[2] === 'pair') {
       },
     );
   }
+  tool(
+    'connect',
+    '首次连接一拍。仅在本人请求时调用，把一次性连接码和确认页交给本人，不能代为批准。',
+    {},
+    connect,
+  );
   const id = z.string().min(1);
   tool(
     'arena',
@@ -110,7 +174,7 @@ if (process.argv[2] === 'pair') {
   );
   tool(
     'start',
-    '按要求创建每日多人比赛，friends 可预选好友 ID，等本人确认发送。重试复用 stamp。自定义比赛提供 title、unit 和 direction。',
+    '创建七天赛，按胜场 wins、累计 total 或一起散步 together。默认 wins。friends 可预选好友 ID，等本人确认发送。重试复用 stamp。自定义比赛提供 title、unit 和 direction。',
     {
       stamp: z.string(),
       kind: z.enum(['walk', 'steps', 'run', 'read', 'custom']),
@@ -118,6 +182,7 @@ if (process.argv[2] === 'pair') {
       unit: z.string().optional(),
       direction: z.enum(['high', 'low']).optional(),
       friends: z.array(z.string()).optional(),
+      mode: z.enum(['wins', 'total', 'together']).optional(),
     },
   );
   tool(

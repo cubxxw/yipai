@@ -1,3 +1,4 @@
+import { archiveList } from './week.mjs';
 import {
   demoPage,
   directGames,
@@ -10,7 +11,7 @@ import {
   landing,
 } from './races.mjs';
 let race;
-import { frontCard, agentAction } from './agent.mjs';
+import { frontCard, agentAction, agentPage } from './agent.mjs';
 import { isGuess, topicCount } from './shared/registry.mjs';
 import { offerLink } from './invites.mjs';
 import { ending } from './shared/story.mjs';
@@ -272,7 +273,8 @@ function person(p, status = p.status) {
     esc(p.name) +
     '</strong>' +
     ops +
-    '</div>'
+    '</div>' +
+    (status === 'friend' ? archiveList(state, p.id) : '')
   );
 }
 function encounter() {
@@ -761,6 +763,7 @@ async function cloudInvite(params) {
   close();
   race = ready.race;
   state.me.name = race.owner.name;
+  if (params.create?.connectCode) state.agent = (await request('boot')).agent;
   if (route !== 'race' || arg !== race.id) {
     history.pushState(null, '', '#/race/' + race.id);
     route = 'race';
@@ -805,7 +808,10 @@ async function navigate() {
     if (epoch !== serial) return;
     state = data;
     if (['', 'quick', 'official', 'community'].includes(route)) discover();
-    else if (route === 'demo') demoPage(layout);
+    else if (route === 'connect') {
+      layout(reportsPage(state), 'arena raceView');
+      agentPage(state);
+    } else if (route === 'demo') demoPage(layout);
     else if (route === 'race') {
       const loaded =
         data.initial || (await request('race/' + encodeURIComponent(arg)));
@@ -1112,6 +1118,9 @@ async function act(a, x, btn) {
       return;
     }
     case 'agent':
+    case 'setup-agent':
+    case 'manual-device':
+    case 'confirm-device':
     case 'pair':
     case 'key':
     case 'unpair':

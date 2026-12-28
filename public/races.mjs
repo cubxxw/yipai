@@ -1,4 +1,15 @@
 import {
+  weekBar,
+  headline,
+  context,
+  renewal,
+  archiveList,
+  messages,
+  modeLabel,
+  rule,
+  delegation,
+} from './week.mjs';
+import {
   esc,
   b,
   link,
@@ -81,7 +92,7 @@ export function invites({ arena }) {
     )
     .join('');
 }
-const summary = (r, me) => esc(reportLine(r.spec, r.today, me.id));
+const summary = (r, me) => esc(headline(r, me));
 function tile(r, me) {
   const { spec, today } = r;
   return link(
@@ -111,6 +122,7 @@ export function arenaPage(state, incoming = '') {
   const { arena: a, me } = state;
   const focus = a.live.find((r) => r.count >= 2) || a.live[0];
   const others = a.live.filter((x) => x !== focus);
+  const again = a.archive.find((r) => r.week.canRenew);
   const recent = a.reports.find((x) => !x.seen);
   const main = focus
     ? '<small>' +
@@ -140,13 +152,24 @@ export function arenaPage(state, incoming = '') {
       )
     : '<small>' +
       ic('star') +
-      ' 小拍每天为你报分</small><h1>和朋友，天天比一场</h1><p>两人就能开赛。今晚看进度，明早看谁赢。</p>' +
+      ' 两人就能开赛</small><h1>和朋友比一周</h1><p>每天散步更久的人赢一天。7 天看谁赢得多。</p>' +
       b('race-new:walk', '发起散步赛' + ic('right')) +
       link('demo', '体验三人赛', 'raceSide demoLink');
   return (
     invites(state) +
     incoming +
-    (recent
+    (again
+      ? link(
+          'race/' + again.id,
+          ic('star') +
+            esc(again.week.headline) +
+            ' · ' +
+            (again.week.optedIn ? '已选择再比' : '再比一周？') +
+            ic('right'),
+          'reportStrip',
+        )
+      : '') +
+    (!again && recent
       ? link(
           'reports',
           ic('star') +
@@ -158,6 +181,16 @@ export function arenaPage(state, incoming = '') {
         )
       : '') +
     banner(main, focus ? 'activeRace' : '') +
+    (focus?.week?.start
+      ? link(
+          'race/' + focus.id,
+          esc(modeLabel(focus.week.mode)) +
+            '　' +
+            esc(focus.week.brief) +
+            ic('right'),
+          'reportStrip',
+        )
+      : '') +
     (others.length
       ? '<div class="moreRaces">' +
         others.map((r) => tile(r, me)).join('') +
@@ -167,6 +200,7 @@ export function arenaPage(state, incoming = '') {
     b('race-new:custom', '自定义' + ic('add'), 'minor') +
     '</div>' +
     categories() +
+    archiveList(state) +
     '<div class="quickDoor">' +
     link('quick', '玩一局小游戏 ' + ic('right'), 'minor') +
     link('reports', ic('star') + ' Agent 与战报', 'minor') +
@@ -205,8 +239,12 @@ function reportRows(reports) {
           ' ' +
           (x.kind === 'progress' ? x.atTime : '') +
           ' · ' +
-          (x.kind === 'result' ? '赛果' : '进度') +
-          (x.version > 1 ? ' · 已更正' : '') +
+          (x.kind === 'result'
+            ? '赛果'
+            : x.kind === 'change'
+              ? '反超'
+              : '进度') +
+          (x.version > 1 && x.kind !== 'change' ? ' · 已更正' : '') +
           '</small><strong>' +
           esc(x.text.split('\n')[0]) +
           '</strong><p>' +
@@ -285,6 +323,7 @@ export function racePage(state, r) {
   const owner = r.owner.id === me.id,
     live = r.count > 1,
     own = today.board.find((p) => p.id === me.id);
+  if (r.week) return weeklyPage(state, r);
   const target = !r.closed && chase(spec, today, me.id);
   const settings = plans
     .filter((p) => p.enabled)
@@ -376,6 +415,153 @@ export function racePage(state, r) {
       : '')
   );
 }
+
+function weeklyPage(state, r) {
+  const { me } = state,
+    { week: w, today, spec, standings, history } = r;
+  const owner = r.owner.id === me.id,
+    editable = ['playing', 'closing'].includes(w.state),
+    live = w.state === 'playing',
+    waiting = w.state === 'waiting';
+  const self = today.board.find((p) => p.id === me.id);
+  const text = waiting
+    ? r.pending.length
+      ? '已邀请 ' + r.pending.map((p) => p.name).join('、')
+      : r.suggested.length
+        ? '确认邀请后，等朋友接局。'
+        : '朋友加入当天起算 7 天。'
+    : w.state === 'stopped'
+      ? '已停止跟踪。'
+      : context(r, me);
+  const settings = r.plans
+    .filter((p) => p.enabled)
+    .map((p) => p.atTime + ' ' + when(p))
+    .join(' · ');
+  const actions =
+    waiting && owner
+      ? b(
+          'race-invite',
+          r.suggested.length ? '确认邀请' : '邀请朋友' + ic('right'),
+        )
+      : editable && (!r.tracking || !live)
+        ? b(
+            'race-log:' + today.day,
+            live
+              ? self?.value == null
+                ? '记录今天'
+                : '更新成绩'
+              : '补记最后一天',
+          )
+        : '';
+  const over = w.state === 'final';
+  const past = history
+    .map(
+      (d) =>
+        '<details class="past"><summary>' +
+        d.day +
+        '　' +
+        esc(daySummary(spec, d, me, w)) +
+        '</summary>' +
+        board(d.board, spec, me) +
+        (editable ? small('race-log:' + d.day, '修改我的记录') : '') +
+        '</details>',
+    )
+    .join('');
+  return (
+    '<div class="raceSection">' +
+    link('', '‹ 全部比赛', 'minor') +
+    b('race-options', ic('menu'), 'iconBtn', '比赛设置') +
+    '</div>' +
+    banner(
+      '<small>' +
+        esc(spec.title) +
+        ' · ' +
+        (w.start
+          ? over
+            ? '周赛结果'
+            : w.state === 'closing'
+              ? '等待结算'
+              : w.state === 'stopped'
+                ? '已结束'
+                : '第 ' + (w.dates.indexOf(today.day) + 1) + ' / 7 天'
+          : esc(modeLabel(spec.mode))) +
+        '</small><h1>' +
+        summary(r, me)
+          .replace(/^(再[走跑读] )(\d[\d.,]* (分钟|公里|步))/, '$1<em>$2</em>')
+          .replace('，就能', '<br>就能')
+          .replace('，落后', '<br>落后') +
+        '</h1><p>' +
+        esc(text) +
+        '</p>' +
+        actions +
+        (live && owner && w.canInvite
+          ? b('race-invite', '邀请朋友', 'raceSide')
+          : ''),
+      'inside weekHero ' + (!actions ? 'noAction' : ''),
+    ) +
+    (waiting
+      ? '<p class="caption">' + rule(spec) + ' 首日可再邀人。</p>'
+      : '') +
+    weekBar(r, me) +
+    (over ? renewal(r, state) : '') +
+    (w.start
+      ? '<section class="weekBoard"><div class="scoreGrid"><section><h2>' +
+        (over
+          ? '周赛成绩'
+          : live
+            ? w.mode === 'together'
+              ? '今天的进度'
+              : '今日排名'
+            : '最后一天') +
+        '</h2>' +
+        (over && w.mode === 'wins'
+          ? board(standings, spec, me, true)
+          : over && w.mode === 'total'
+            ? board(standings, spec, me)
+            : board(today.board, spec, me)) +
+        '</section></div></section>'
+      : '') +
+    (live && r.count > 2 && w.mode !== 'together'
+      ? '<details class="previousWeeks"><summary>周赛排名</summary>' +
+        board(standings, spec, me, w.mode === 'wins') +
+        '</details>'
+      : '') +
+    messages(r, me) +
+    (!r.closed && !over
+      ? '<button class="reportStrip" data-a="race-plan">' +
+        ic('star') +
+        '<span><strong>' +
+        esc(r.tracking ? state.agent?.name || 'Agent' : '小拍') +
+        ' · ' +
+        (settings ? '定时战报' : '已暂停') +
+        '</strong><small>' +
+        esc(r.tracking ? syncStatus(r) : settings || '调整汇报时间') +
+        '</small></span>' +
+        ic('right') +
+        '</button>'
+      : '') +
+    '<div class="weekTools">' +
+    (editable ? b('race-note', '留句话', 'soft mini') : '') +
+    (live && r.tracking ? b('race-log:' + today.day, '改成绩', 'minor') : '') +
+    (w.start ? b('race-copygame', '另约朋友', 'minor') : '') +
+    (w.previous ? link('race/' + w.previous, '上一周', 'minor') : '') +
+    '</div>' +
+    (history.length && r.count > 2
+      ? '<div class="raceSection"><h2>每日成绩</h2></div>' + past
+      : '')
+  );
+}
+function daySummary(spec, d, me, w) {
+  if (d.status === 'pending' && w.state === 'final') return '缺报，不计分';
+  if (d.status === 'pending') return '待补记';
+  if (spec.mode === 'together')
+    return d.board.every((p) => p.value > 0) ? '一起完成' : '未完成';
+  return reportLine(spec, d, me.id);
+}
+const tracking = () => document.querySelector('#withAgent:checked')?.value;
+const pairing = () =>
+  document.querySelector('.inlineConnect[open] #inlineCode')?.value.trim() ||
+  undefined;
 const privacy =
   '参赛者及其获授权的 Agent 能看到昵称和每日成绩。可随时退出或停报。';
 function identity(state) {
@@ -392,6 +578,27 @@ const editedName = (state) => {
   return name && name !== state.me.name ? name : undefined;
 };
 export function landing(r, state) {
+  if (r.spec.mode)
+    return (
+      banner(
+        '<small>' +
+          esc(r.owner.name) +
+          ' 邀你一起比</small><h1>' +
+          esc(r.spec.title) +
+          '</h1><p>' +
+          rule(r.spec) +
+          '</p>',
+        'inside weekHero noAction',
+      ) +
+      '<section class="weekInvite">' +
+      identity(state) +
+      '<p>' +
+      privacy +
+      ' 首日可再加入朋友。</p>' +
+      delegation(state, !!state.agent) +
+      btn('race-join:' + r.id, '同意并加入周赛') +
+      '</section>'
+    );
   return (
     banner(
       '<small>' +
@@ -420,7 +627,29 @@ export const directGames = (to) =>
     .map(([k, s]) => small('race-versus:' + k + '/' + to, s.title))
     .join('') +
   '</div>';
-let draft;
+let draft, noteStamp;
+function modeSelect(spec) {
+  return (
+    '<label class="modeLine">比 7 天<select id="weekMode" aria-label="计分方式">' +
+    [
+      ['wins', '每天比胜负'],
+      ['total', '累计总量'],
+      ...(spec.kind === 'walk' ? [['together', '一起散步']] : []),
+    ]
+      .map(
+        ([k, label]) =>
+          '<option value="' +
+          k +
+          '" ' +
+          (spec.mode === k ? 'selected' : '') +
+          '>' +
+          label +
+          '</option>',
+      )
+      .join('') +
+    '</select></label>'
+  );
+}
 function chooseFriends(state, r) {
   const ids = r ? [...r.today.board, ...r.pending].map((x) => x.id) : [];
   const names = state.edges.filter(
@@ -429,11 +658,15 @@ function chooseFriends(state, r) {
   const title = r ? r.spec.title : draft.title || sports[draft.kind].title;
   panel(
     title,
-    '<p>' +
-      (state.cloud ? '拿到链接就能加入，发起人随时可以停用链接。' : '') +
+    (!r ? modeSelect(draft) : '') +
+      '<p>' +
+      (state.cloud ? '有链接即可加入。' : '') +
       privacy +
       '</p>' +
       (!r ? identity(state) : '') +
+      (!r || (state.agent && r.suggested.length && !r.tracking)
+        ? delegation(state, !!state.agent)
+        : '') +
       names
         .map(
           (p) =>
@@ -516,7 +749,7 @@ function planPanel(state, r) {
               esc(state.agent.name) +
               ' · ' +
               syncStatus(r) +
-              '</strong><p>把任务交给有数据和调度能力的 Agent，它可以每天替你记录，私下发来战报。</p>' +
+              '</strong><p>已运行的 Agent 会在下次检查时接手。还没设置调度时，把任务交给它。</p>' +
               b('race-task', '复制任务给 Agent', 'soft full')
             : '<p>授权 ' +
               esc(state.agent.name) +
@@ -571,6 +804,7 @@ export async function raceAction(
 ) {
   const uid = state.me.id;
   const code = r?.id;
+  const making = !!$('#weekMode');
   async function update(op, extra = {}, dest = '') {
     await api(op, { id: code, ...extra });
     close();
@@ -578,6 +812,59 @@ export async function raceAction(
     else await refresh();
   }
   switch (action) {
+    case 'note':
+      noteStamp = id();
+      return panel(
+        '给参赛朋友留句话',
+        '<p>全体参赛者可见，只发送你写下的原话。</p><input id="weekNote" maxlength="120" placeholder="想说点什么？">' +
+          btn('race-say', '发送'),
+      );
+    case 'thread':
+      return panel(
+        '本场留言',
+        r.messages
+          .map(
+            (m) =>
+              '<p><b>' + esc(m.from.name) + '</b>　' + esc(m.body) + '</p>',
+          )
+          .join(''),
+      );
+    case 'say':
+      return update('say', {
+        stamp: noteStamp,
+        body: $('#weekNote').value.trim(),
+      });
+    case 'day': {
+      const d = [r.today, ...r.history].find((d) => d.day === x);
+      if (!d) return;
+      return panel(
+        x,
+        board(d.board, r.spec, state.me) +
+          (['playing', 'closing'].includes(r.week.state)
+            ? btn('race-log:' + x, '修改我的记录')
+            : ''),
+      );
+    }
+    case 'renew':
+    case 'undo': {
+      const next = await api('renew', {
+        id: code,
+        on: action === 'renew',
+        tracking: r.tracking ? state.agent?.id : null,
+      });
+      if (next.id !== code) return go('race/' + next.id);
+      return refresh();
+    }
+    case 'copygame':
+      draft = {
+        kind: r.spec.kind,
+        title: r.spec.title,
+        direction: r.spec.direction,
+        unit: r.spec.unit,
+        mode: r.spec.mode,
+        stamp: id(),
+      };
+      return chooseFriends(state);
     case 'versus': {
       const [kind, friend] = x.split('/');
       draft = { kind, friend, stamp: id() };
@@ -613,30 +900,37 @@ export async function raceAction(
       ].map((el) => el.value);
       if (action === 'send' && !friends.length)
         throw Error('请勾选要邀请的朋友');
-      if (!code && state.cloud) draft.nickname = editedName(state);
+      const existing = making ? null : code;
+      if (making) {
+        draft.mode = $('#weekMode').value;
+        draft.tracking = tracking();
+        draft.connectCode = pairing();
+        if (state.cloud) draft.nickname = editedName(state);
+      }
       if (state.cloud && action === 'share') {
         $('#status').textContent = '正在准备邀请…';
-        return cloudInvite(code ? { id: code } : { create: draft });
+        return cloudInvite(existing ? { id: existing } : { create: draft });
       }
       const room =
-        code ||
+        existing ||
         (
           await api('create', {
             ...draft,
             friends: action === 'send' ? friends : [],
           })
         ).id;
-      if (code && action === 'send') await api('invite', { id: room, friends });
+      if (existing && action === 'send')
+        await api('invite', { id: room, friends, tracking: tracking() });
       if (action === 'send') {
         close();
-        if (!code) go('race/' + room);
+        if (!existing) go('race/' + room);
         else await refresh();
         toast('邀请已送达朋友页');
         return;
       }
       const { access } = await api('link', { id: room });
       close();
-      if (!code) {
+      if (!existing) {
         history.pushState(null, '', '#/race/' + room);
         await refresh();
       } else r.access = access;
@@ -650,14 +944,16 @@ export async function raceAction(
         item.spec.title,
         '<p>' +
           esc(item.owner.name) +
-          ' 邀你每天比' +
-          esc(item.spec.label) +
-          '，' +
-          competitionText(item.spec) +
-          '。</p><p>' +
+          ' 邀你一起比。' +
+          (item.spec.mode ? rule(item.spec) : competitionText(item.spec)) +
+          '</p><p>' +
           privacy +
           '</p>' +
-          btn('race-join:' + x, '加入比赛') +
+          (item.spec.mode ? delegation(state, !!state.agent) : '') +
+          btn(
+            'race-join:' + x,
+            item.spec.mode ? '同意并加入周赛' : '加入比赛',
+          ) +
           b('race-decline:' + x, '婉拒', 'minor'),
       );
     }
@@ -667,6 +963,8 @@ export async function raceAction(
         {
           id: x,
           nickname: editedName(state),
+          tracking: tracking(),
+          connectCode: pairing(),
           access: route === 'entry' ? arg : null,
         },
         'race/' + x,
@@ -702,7 +1000,7 @@ export async function raceAction(
     }
     case 'task':
       return copy(
-        '请用一拍的 yipai_sync（ids 仅传这一场）创建定期跟踪任务。比赛 ID（' +
+        '请用一拍的 yipai_sync（ids 仅传这一场）建立或复用定期跟踪任务。比赛 ID（' +
           code +
           '）。根据已有授权数据同步本人日总数，缺数据时跳过。按计划把进度、赛果和更正私发给我，确认送达才用 yipai_ack。请检查调度是否真正运行，缺少权限或能力就说明。技能说明 ' +
           (state.cloud
@@ -728,8 +1026,14 @@ export async function raceAction(
       return panel(
         r.spec.title,
         '<p>' +
+          (r.week
+            ? rule(r.spec) + ' 首日可加入。第 8 天 08:00 结算，缺报日不计分。 '
+            : '') +
           esc(privacy) +
           '</p>' +
+          (r.closed && r.tracking
+            ? b('race-track', '停止 Agent 查看本场', 'soft full')
+            : '') +
           (r.closed
             ? link('', '回首页', 'soft full')
             : b('race-plan', '定时战报与 Agent', 'soft full') +

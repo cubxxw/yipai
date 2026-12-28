@@ -117,6 +117,8 @@ try {
   const ai = await send(a);
   await c.goto(url + '/#/mine');
   await click(c, 'agent');
+  await c.locator('dialog details summary').click();
+  await click(c, 'manual-device');
   await c.fill('#botName', '月球');
   await click(c, 'pair');
   const token = await c.locator('#agentKey').inputValue();
