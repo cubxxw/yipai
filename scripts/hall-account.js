@@ -19,6 +19,7 @@ const accountPage = {
       if (this.requestId !== id) return;
       this.setData({
         me: { ...this.data.me, name: player.name },
+        initialName: [...player.name][0],
         busy: false,
         guest: false,
       });
@@ -58,7 +59,12 @@ const accountPage = {
     const { accountState: s, busy } = this.data;
     if (busy) return;
     if (s?.request) return this.deviceAction('cancel', { request: s.request });
+    if (s?.mode === 'restore' && this.backTo.at(-1) === 'register')
+      return this.exitAccount();
     if (s?.mode && s.mode !== 'devices') return this.deviceAction('devices');
+    this.exitAccount();
+  },
+  exitAccount() {
     const prev = this.backTo.pop() || 'home';
     if (prev === 'home') this.home();
     else {
@@ -101,8 +107,20 @@ const accountPage = {
         return this.confirm(
           '生成一次性找回码？',
           '原找回码会立即失效。请将新码存入密码管理器，不要发给任何人或 Agent。',
-          () => run('backup'),
+          () => {
+            if (this.data.screen === 'welcome') {
+              this.open('account');
+              this.setData({ accountState: null });
+            }
+            return run('backup');
+          },
         );
+      case 'devices':
+        if (state?.mode === 'backup' && this.backTo.at(-1) === 'welcome') {
+          this.setData({ recoverySaved: true, accountState: null });
+          return this.exitAccount();
+        }
+        return run('devices');
       case 'copyBackup':
         return wx.setClipboardData({
           data: state.code,
@@ -128,7 +146,6 @@ const accountPage = {
           () => run('revoke', { id }),
         );
       case 'request':
-      case 'devices':
         return run(action);
     }
   },
@@ -145,7 +162,10 @@ const accountPage = {
       this.fields = {};
       this.dirty = false;
       this.setData({ busy: false });
-      if (op === 'cancel') return this.deviceAction('devices');
+      if (op === 'cancel')
+        return this.backTo.at(-1) === 'register'
+          ? this.exitAccount()
+          : this.deviceAction('devices');
       if (r.devices) {
         r.devices.forEach((d) => {
           d.date = new Date(d.created).toLocaleString('zh-CN', {
@@ -158,6 +178,7 @@ const accountPage = {
       }
       if (op === 'request') r.code = r.code.slice(0, 4) + ' ' + r.code.slice(4);
       this.setData({
+        ...(op === 'backup' ? { recoverySaved: false } : {}),
         accountState: { mode: r.devices ? 'devices' : op, ...r },
       });
       wx.pageScrollTo({ scrollTop: 0 });

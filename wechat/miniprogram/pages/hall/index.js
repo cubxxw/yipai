@@ -26,6 +26,7 @@ const titles = {
   card: '我的好友卡',
   contact: '一拍好友',
   trial: '别撞号',
+  practice: '停在 3 秒',
   suggestion: '玩法推荐',
 };
 const landscapes = {
@@ -242,6 +243,20 @@ Page({
   expandRecord(e) {
     const { key } = e.currentTarget.dataset;
     this.setData({ expanded: this.data.expanded === key ? '' : key });
+  },
+  replayRecord(e) {
+    const entry = this.data.records?.entries.find(
+      (r) => r.key === e.currentTarget.dataset.key,
+    );
+    if (!entry?.replay) return;
+    return this.load({
+      op: 'next',
+      id: entry.id,
+      seq: entry.seq,
+      game: entry.replay,
+      replay: true,
+      stamp: stamp(),
+    });
   },
   async suggest(game) {
     this.initial = { op: 'home' };
@@ -551,6 +566,14 @@ Page({
   },
   open(screen, remember = true) {
     if (this.data.busy) return;
+    if (screen === 'practice') {
+      this.registrationDraft =
+        this.data.screen === 'register' ? this.fields.nickname : undefined;
+    }
+    const nickname =
+      this.data.screen === 'practice' && screen === 'register'
+        ? this.registrationDraft
+        : undefined;
     this.requestId++;
     this.cancelTimer();
     if (remember) this.backTo.push(this.data.screen);
@@ -577,6 +600,10 @@ Page({
       );
     this.fields = {};
     this.dirty = false;
+    if (nickname != null) {
+      this.fields.nickname = nickname;
+      this.dirty = true;
+    }
     this.failed = null;
     const pinHint =
       screen === 'agent' && !this.data.agent ? this.pinHint || '' : '';
@@ -586,6 +613,8 @@ Page({
     }
     this.setData({
       screen,
+      practiceResult: '',
+      practiceHint: '',
       copied: '',
       picking: null,
       pinHint,
@@ -1139,15 +1168,22 @@ Page({
                   ? this.data.room.code
                   : this.url();
     const link = !kind || kind === 'friendLink';
+    const guidance = kind === 'skill' || kind === 'access';
+    const screen = this.data.screen;
     wx.setClipboardData({
       data: text,
       success: () => {
         if (link) this.markCopied(kind || 'invite', text);
-        else this.message('已复制');
+        else if (guidance && this.data.screen === screen) {
+          this.setData({ copied: kind });
+          this.message('已复制，发给自己的助手');
+        } else this.message('已复制');
       },
       fail: () => {
         this.setData({ copied: '' });
         if (link && api.web) return api.manualCopy(text, !!kind);
+        if (guidance && api.web && this.data.screen === screen)
+          return api.manualInstruction(text);
         this.message(!kind ? '复制失败，请使用房间码' : '未能复制，请重试');
       },
     });
@@ -1218,12 +1254,27 @@ Page({
     if (this.since) {
       const t = Date.now() - this.since;
       this.since = 0;
+      if (this.data.screen === 'practice') {
+        const diff = Math.abs(t - 3000);
+        return this.setData({
+          running: false,
+          practiceResult: (Math.max(0, t) / 1000).toFixed(3) + ' 秒',
+          practiceHint: diff
+            ? (t > 3000 ? '晚了 ' : '早了 ') + diff + ' 毫秒'
+            : '正好 3 秒！',
+        });
+      }
       this.setData({ running: false });
       return this.play(Math.max(0, t));
     }
     this.requestId++;
     this.since = Date.now();
-    this.setData({ running: true, error: '' });
+    this.setData({
+      running: true,
+      error: '',
+      practiceResult: '',
+      practiceHint: '',
+    });
   },
   choose(e) {
     if (this.data.picking != null) return;

@@ -166,6 +166,9 @@ window.YipaiBrowser = {
       this.manualCopy(url, friend);
     }
   },
+  manualInstruction(text) {
+    window.prompt('无法访问剪贴板，请手动复制给自己的助手', text);
+  },
   manualCopy(url, friend) {
     window.prompt(
       friend
@@ -272,14 +275,34 @@ const buildNode = (x) => {
   for (const c of x.children || []) n.appendChild(buildNode(c));
   return n;
 };
+// The WXML renderer emits custom elements. Give each screen an outline without
+// making any of the buttons inside a section header part of its accessible name.
+function outlineHall() {
+  const title =
+    main.querySelector('.home .intro .big') ||
+    main.querySelector('.nav .brand');
+  if (!title) return;
+  title.setAttribute('role', 'heading');
+  title.setAttribute('aria-level', '1');
+  title.tabIndex = -1;
+  for (const label of main.querySelectorAll('.heading, .h1')) {
+    if (label.closest('[role=button]') || label.querySelector('[role=button]'))
+      continue;
+    label.setAttribute('role', 'heading');
+    label.setAttribute('aria-level', '2');
+  }
+  return title;
+}
 window.Page = (page) => {
   appPage = page;
   Object.assign(page, accountPage);
+  const returnTargets = new Map();
   page.setData = (patch) => {
     const prev = { ...page.data };
     const active = document.activeElement;
     const focused =
       main.contains(active) && (active.action || active.dataset.field);
+    const keyboard = main.contains(active) && active.matches(':focus-visible');
     const selection =
       focused && active.selectionStart != null
         ? [active.selectionStart, active.selectionEnd]
@@ -297,25 +320,44 @@ window.Page = (page) => {
     const fragment = tree(page.data);
     const playing = movie && !movie.paused;
     main.replaceChildren(buildNode(fragment));
+    const title = outlineHall();
     if (playing && movie?.isConnected) movie.play().catch(() => {});
     if (page.dirty)
       for (const n of main.querySelectorAll('input,textarea'))
         n.value = page.fields[n.dataset.field] ?? n.value;
-    if (
-      focused &&
+    if (keyboard && prev.screen !== page.data.screen) {
+      if (active.action === 'nav' && active.dataset.to)
+        returnTargets.set(prev.screen, active.dataset.to);
+      const back =
+        active.action === 'back' && returnTargets.get(page.data.screen);
+      const restore =
+        back &&
+        [...main.querySelectorAll('[data-to]')].find(
+          (node) => node.dataset.to === back,
+        );
+      (restore || title)?.focus({ preventScroll: true });
+      if (restore)
+        requestAnimationFrame(() => {
+          if (document.activeElement === restore)
+            restore.scrollIntoView({ block: 'nearest' });
+        });
+    } else if (
+      (focused || active.getAttribute('aria-level') === '1') &&
       prev.screen === page.data.screen &&
       prev.room?.id === page.data.room?.id &&
       prev.room?.seq === page.data.room?.seq
     ) {
-      const target = [
-        ...main.querySelectorAll(
-          'input,textarea,[role=button]:not([disabled])',
-        ),
-      ].find(
-        (n) =>
-          n.action === active.action &&
-          JSON.stringify(n.dataset) === JSON.stringify(active.dataset),
-      );
+      const target = !focused
+        ? title
+        : [
+            ...main.querySelectorAll(
+              'input,textarea,[role=button]:not([disabled])',
+            ),
+          ].find(
+            (n) =>
+              n.action === active.action &&
+              JSON.stringify(n.dataset) === JSON.stringify(active.dataset),
+          );
       target?.focus({ preventScroll: true });
       if (selection) target?.setSelectionRange(...selection);
     }
@@ -324,6 +366,9 @@ window.Page = (page) => {
     const status = document.getElementById('turn-status');
     const message =
       error ||
+      (page.data.practiceResult &&
+        screen === 'practice' &&
+        [page.data.practiceResult, page.data.practiceHint].join('，')) ||
       (picking != null
         ? '正在提交选牌'
         : screen === 'room' && turn?.number

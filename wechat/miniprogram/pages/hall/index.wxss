@@ -216,6 +216,23 @@ page {
   font-size: 16px;
   font-weight: 600;
 }
+.first-play {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.try-link {
+  min-height: 44px;
+  margin: -10px 0;
+  padding: 0 5px;
+  color: #ffdf79;
+  font-size: inherit;
+  font-weight: 650;
+  line-height: 44px;
+  text-shadow: 0 1px 4px #06102f, 0 1px 7px #06102f;
+}
+.practice-art .h1 { font-variant-numeric: tabular-nums; }
+.practice .timing { min-height: 76px; }
 .actions {
   width: 100%;
   margin-top: 116rpx;
@@ -1322,6 +1339,10 @@ input {
 .hub-row { min-height: 82px; gap: 18px; }
 .hub-row .icon { width: 23px; height: 23px; }
 .results-cover { margin-bottom: 10px; }
+.record-mate { font-size: 16px; margin: 16px 0 4px; }
+.breakdown .pages { gap: 8px; }
+.breakdown .pages .text { font-size: 14px; padding-inline: 0; }
+.breakdown .rewind { filter: brightness(0) invert(1); }
 .stats {
   font-size: 14px;
   font-weight: 550;

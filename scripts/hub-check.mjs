@@ -42,6 +42,7 @@ const state = async (p) => (await p.request.get(origin + '/api/hall')).json();
 async function check(p, screen, name = screen) {
   await p.waitForSelector('.shell.' + screen);
   assert.match(await p.title(), /一拍/);
+  assert.equal(await p.getByRole('heading', { level: 1 }).count(), 1, name);
   await p.evaluate(() => document.fonts.ready);
   const result = await p.evaluate(() => {
     const controls = [...document.querySelectorAll('main [role=button]')];
@@ -77,6 +78,10 @@ try {
   const p = await player(320, 568),
     b = await player(390, 844);
   await check(p, 'home', 'small');
+  await p.locator('.nav [data-to=register]').press('Enter');
+  await p.waitForSelector('.register [aria-level="1"]:focus');
+  await p.locator('.back').press('Enter');
+  await p.waitForSelector('.home [data-to=register]:focus');
   await click(p, '[data-shelf=duo]');
   assert.equal(await p.locator('.game').count(), 3);
   await click(p, '[data-shelf=week]');
@@ -95,12 +100,27 @@ try {
   const visitor = await state(p);
   await click(p, '[data-to=register]');
   await check(p, 'register');
+  await p.fill('[data-field=nickname]', '海盐');
+  await click(p, '[data-to=practice]');
+  await p.locator('.timing').press('Enter');
+  await p.locator('.timing.lit').press('Enter');
+  await p.getByText('再试一次').waitFor();
+  await check(p, 'practice');
+  assert.equal((await state(p)).rooms.length, visitor.rooms.length);
+  await click(p, '.back');
+  assert.equal(await p.inputValue('[data-field=nickname]'), '海盐');
   await p.fill('[data-field=nickname]', '  ');
   await click(p, '.register .primary');
   await p.getByText('请填写昵称').waitFor();
   await p.fill('[data-field=nickname]', '海盐');
   await p.locator('[data-field=nickname]').press('Enter');
   await check(p, 'welcome');
+  await click(p, '.welcome [data-action=backup]');
+  await p.locator('.backup-value').waitFor();
+  await click(p, '[data-action=devices]');
+  await p.locator('.welcome .primary[data-to=friends]').waitFor();
+  assert.equal(await p.locator('.backup-value').count(), 0);
+  await check(p, 'welcome', 'protected');
   const claimed = await state(p);
   assert(
     claimed.me.id === visitor.me.id &&
@@ -153,9 +173,7 @@ try {
   await p.waitForSelector('.breakdown');
   assert.equal(await p.locator('.breakdown .line').count(), 2);
   await check(p, 'records', 'detail');
-  await text(p, '回到房间');
-  await p.waitForSelector('.again');
-  await click(p, '.again .primary');
+  await text(p, '原房再来一局');
   await click(p, '.option:first-child');
   await b.waitForSelector('.number-room .option');
   await click(b, '.option:first-child');
@@ -167,6 +185,9 @@ try {
   await click(p, '.round-log .line');
   await p.waitForSelector('.breakdown');
   await check(p, 'records', 'history');
+  await p.getByText(/玩得最多 · 2 局/).waitFor();
+  await text(p, '回到房间');
+  await p.waitForSelector('.again');
   await p.goto(hall + '#connect');
   await check(p, 'agent');
   await p.goto(hall + '#create');
@@ -217,7 +238,10 @@ try {
   await d.goto(hall + '#connect=' + temporary);
   await d.waitForSelector('.handshake');
   await click(d, '[data-to=register]');
-  await d.getByText(/^登录已有账号/).first().click();
+  await d
+    .getByText(/^登录已有账号/)
+    .first()
+    .click();
   const request = await d.locator('.login-number').textContent();
   await p.goto(hall + '#login');
   await click(p, '[data-action=add]');

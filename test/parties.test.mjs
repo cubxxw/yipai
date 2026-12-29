@@ -93,6 +93,15 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     const read = { op: 'room', id };
     const first = { op: 'play', id, seq: 1, value: 3017 };
     await a(first);
+    const replay = {
+      op: 'next',
+      id,
+      seq: 1,
+      game: 'clock',
+      replay: true,
+      stamp: randomUUID(),
+    };
+    await a(replay, 409);
     await a(first);
     assert.equal((await c(read)).room.rows.length, 0);
     await b({ ...first, value: 2970 });
@@ -100,6 +109,11 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     assert.equal(finish.rows.length, 3);
     assert.equal(finish.rows[0].note, '差 1 毫秒');
     assert(finish.sealed);
+    assert.equal(
+      (await a({ op: 'records' })).records.entries[0].replay,
+      'clock',
+    );
+    assert.equal((await b({ op: 'records' })).records.entries[0].replay, '');
     assert.equal((await d({ op: 'preview', code })).preview.waitNext, false);
     await a({ ...first, value: 3002 }, 409);
     await b(
@@ -127,6 +141,9 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     const records = { op: 'records' };
     const partial = (await a(records)).records;
     assert.equal(partial.total, 1);
+    assert.equal(partial.insights.recent, 1);
+    assert.equal(partial.insights.together, 1);
+    assert.equal(partial.entries[0].replay, '');
     assert.equal(partial.entries[0].kind, 'clock');
     assert(!JSON.stringify(partial).includes('飞机'));
     assert.equal((await d(records)).records.total, 0);
@@ -233,6 +250,7 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     const saved = (await a({ ...records, filter: 'number' })).records;
     assert.equal(saved.total, 3);
     assert.equal(saved.entries.length, 1);
+    assert.equal(saved.insights.together, 3);
     assert.equal(saved.entries[0].players.length, 3);
     assert(saved.entries[0].finished > 0);
     assert.equal((await c(records)).records.total, 3);
@@ -241,6 +259,7 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     assert.equal((await c({ ...read, watch: true })).room, null);
     assert.equal((await b({ ...read, watch: true })).room.id, id);
     assert.equal((await c(records)).records.total, 0);
+    assert.equal((await c(records)).records.insights.companion, null);
     await a({ op: 'leave', id });
     await b(read, 404);
     assert.equal((await b({ ...read, watch: true })).room, null);
