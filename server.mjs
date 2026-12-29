@@ -1,6 +1,9 @@
+import { tables } from './lib/table.mjs';
+import { tableEndpoint, fragment } from './lib/table-mcp.mjs';
 import { parties } from './lib/parties.mjs';
 import { walkingWeeks, wechatLogin } from './lib/wechat.mjs';
 import { cloudPolicy, recoveryCodes } from './lib/cloud.mjs';
+import { playerSessions } from './lib/player-sessions.mjs';
 import { leagues } from './lib/leagues.mjs';
 import { agentSports } from './lib/agent-sports.mjs';
 import { introductions } from './lib/introductions.mjs';
@@ -96,13 +99,25 @@ export function platform({
         now,
       }),
   });
-  const recovery = cloud && recoveryCodes({ db, run, get, key, hash });
+  const recovery = recoveryCodes({ db, run, get, key, hash });
+  const sessions = playerSessions({
+    db,
+    get,
+    all,
+    run,
+    key,
+    hash,
+    now,
+    recovery,
+    transaction,
+  });
   const setPlayer = (res, value) =>
     res.setHeader(
       'Set-Cookie',
       (cloud ? '__Host-ypplayer=' : 'ypplayer=') +
         value +
-        '; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000' +
+        '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' +
+        (value ? 31536000 : 0) +
         (cloud ? '; Secure' : ''),
     );
   const jobs = new Map(),
@@ -149,6 +164,11 @@ export function platform({
       arena.weekly.settle();
     });
   const agents = agentService({
+    playAgent: (agent, action, b) =>
+      action === 'discover'
+        ? hall.play.discover(agent, b)
+        : hall.play.propose(agent, b),
+    duoAgent: (...args) => hall.duoAgent(...args),
     disconnectSports: arena.disconnect,
     sports: agentSports(arena, (uid) => ({
       parties: hall.list(uid),
@@ -189,8 +209,20 @@ export function platform({
     agents,
     handle,
   });
-  function guest(mini) {
-    const value = key(),
+  const cards = tables({
+    db,
+    run,
+    get,
+    hash,
+    key,
+    hall,
+    user,
+    linked,
+    handle,
+    newGuest: () => guest(false, null, true).me,
+  });
+  function guest(mini, ua, cardOnly = false) {
+    const value = mini ? key() : null,
       me = {
         id: key(),
         name: nickname(),
@@ -200,12 +232,15 @@ export function platform({
     run(
       'INSERT INTO people VALUES(?,?,?,?,?)',
       me.id,
-      hash(mini ? 'mini/' + value : value),
+      mini ? hash('mini/' + value) : null,
       me.name,
       me.avatar,
       me.code,
     );
-    return { value, me };
+    return {
+      value: cardOnly ? null : mini ? value : sessions.open(me.id, ua),
+      me,
+    };
   }
   // The private client credential never travels through a browser or a model.
   // Only a human with the short-lived code can bind the requesting device.
@@ -236,12 +271,12 @@ export function platform({
       throw e;
     }
   }
-  async function body(req) {
+  async function body(req, clip = false) {
     req.setEncoding('utf8');
     let str = '';
     for await (const chunk of req) {
       str += chunk;
-      ok(str.length < 36000, '内容太长了');
+      ok(str.length < (clip ? 11186000 : 36000), '内容太长了');
     }
     const data = parse(str);
     ok(data && typeof data === 'object' && !Array.isArray(data));
@@ -489,7 +524,7 @@ export function platform({
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
         'Content-Security-Policy':
-          "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+          "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
       });
       res.end(p);
     };
@@ -506,7 +541,7 @@ export function platform({
       if (path === '/healthz' && ['GET', 'HEAD'].includes(req.method))
         return json({
           ok: get('SELECT 1 AS ready').ready === 1,
-          version: '0.7.0',
+          version: '0.10.0',
         });
       if (
         path === '/api/wechat/agent/claim' ||
@@ -531,7 +566,30 @@ export function platform({
         );
         return json(await wxWeeks.call(await body(req)));
       }
+      if (path === '/muse-card.txt' && ['GET', 'HEAD'].includes(req.method)) {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        return send(
+          200,
+          'text/plain; charset=utf-8',
+          fragment(cloud?.origin || 'http://' + h),
+        );
+      }
       if (!path.startsWith('/api/')) {
+        if (path === '/muse-play.md' && ['GET', 'HEAD'].includes(req.method))
+          return send(
+            200,
+            'text/markdown; charset=utf-8',
+            readFileSync(join(pub, 'muse-play.md')),
+          );
+        if (path === '/yipai-mcp.tgz' && ['GET', 'HEAD'].includes(req.method)) {
+          const file = join(dist, 'yipai-mcp.tgz');
+          ok(existsSync(file), '此站点暂未提供客户端', 404);
+          res.setHeader(
+            'Content-Disposition',
+            'attachment; filename="yipai-mcp.tgz"',
+          );
+          return send(200, 'application/gzip', readFileSync(file));
+        }
         if (path === '/SKILL.md' && ['GET', 'HEAD'].includes(req.method)) {
           return send(
             200,
@@ -539,7 +597,12 @@ export function platform({
             readFileSync(join(root, 'skills', 'yipai', 'SKILL.md')),
           );
         }
-        const fname = path === '/' ? 'index.html' : path.slice(1);
+        const fname =
+          path === '/muse'
+            ? 'muse.html'
+            : path === '/'
+              ? 'index.html'
+              : path.slice(1);
         const type = {
           '.html': 'text/html;charset=utf-8',
           '.mjs': 'text/javascript;charset=utf-8',
@@ -582,6 +645,74 @@ export function platform({
         }
         return send(200, type, readFileSync(f), bundle);
       }
+      if (path === '/api/table') {
+        // Uncredentialed CORS is isolated to a room-only capability. Never
+        // accept a browser session, an Agent credential or a mini-app ticket.
+        ok(
+          (cloud || localHost) && !req.headers.cookie,
+          '请在独立卡片中打开。',
+          403,
+        );
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader(
+          'Access-Control-Allow-Headers',
+          'Authorization, Content-Type',
+        );
+        res.setHeader('Access-Control-Allow-Methods', 'POST');
+        res.setHeader('Access-Control-Max-Age', '600');
+        if (req.method === 'OPTIONS') return send(204, 'text/plain', '');
+        const seat = /^Table ([0-9a-f]{64})$/.exec(
+          req.headers.authorization || '',
+        )?.[1];
+        ok(
+          seat &&
+            req.method === 'POST' &&
+            req.headers['content-type']?.split(';')[0] === 'application/json',
+          '卡片身份无效。',
+          403,
+        );
+        const data = await body(req);
+        return json(transaction(() => cards.invoke(seat, data)));
+      }
+      if (path === '/api/mcp') {
+        ok(
+          (cloud || localHost) && !req.headers.origin,
+          '请在 MCP 客户端连接。',
+          403,
+        );
+        if (req.method !== 'POST') {
+          res.setHeader('Allow', 'POST');
+          return json({ error: 'Use POST' }, 405);
+        }
+        ok(
+          req.headers['content-type']?.split(';')[0] === 'application/json',
+          '请输入 JSON。',
+          415,
+        );
+        const seat = /^Table ([0-9a-f]{64})$/.exec(
+          req.headers.authorization || '',
+        )?.[1];
+        const bearer = /^Bearer ([a-f0-9]{64})$/.exec(
+          req.headers.authorization || '',
+        )?.[1];
+        if (bearer) agents.authenticate(bearer);
+        ok(
+          !req.headers.authorization || seat || bearer,
+          '请使用已配对身份或独立牌桌身份。',
+          401,
+        );
+        return await tableEndpoint(
+          req,
+          res,
+          await body(req),
+          cloud?.origin || 'http://' + h,
+          cards.preview,
+          seat ? (data) => transaction(() => cards.invoke(seat, data)) : null,
+          bearer
+            ? (action, b) => transaction(() => agents.invoke(bearer, action, b))
+            : null,
+        );
+      }
       if (path.startsWith('/api/agent/v1/')) {
         ok(
           (cloud || localHost) &&
@@ -608,7 +739,11 @@ export function platform({
       }
       // Native guests use an isolated credential. No cookie or browser origin
       // can issue a native command and the credential is invalid on web routes.
-      if (path === '/api/mini/guest' || path === '/api/mini/hall') {
+      if (
+        path === '/api/mini/guest' ||
+        path === '/api/mini/hall' ||
+        path === '/api/mini/hall/clip'
+      ) {
         ok(
           (cloud || localHost) &&
             !req.headers.origin &&
@@ -618,8 +753,10 @@ export function platform({
           '请从小程序打开',
           403,
         );
-        const b = await body(req);
-        if (path.endsWith('/guest')) return json({ ticket: guest(true).value });
+        if (path.endsWith('/guest')) {
+          await body(req);
+          return json({ ticket: guest(true).value });
+        }
         const ticket = /^Bearer ([a-f0-9]{32})$/.exec(
           req.headers.authorization || '',
         )?.[1];
@@ -630,27 +767,40 @@ export function platform({
             hash('mini/' + ticket),
           );
         ok(guestUser, '当前设备身份已失效', 401);
+        const clip = path.endsWith('/clip');
+        const b = await body(req, clip);
+        if (clip) return json(hall.video(guestUser.id, b));
         return json(transaction(() => hall.invoke(guestUser, b)));
       }
       const pattern = cloud
         ? /(?:^|; *)__Host-ypplayer=([0-9a-f]{32})(?:;|$)/
         : /(?:^|; *)ypplayer=([0-9a-f]{32})(?:;|$)/;
       const sid = pattern.exec(req.headers.cookie || '')?.[1];
-      let me =
-        sid &&
-        get('SELECT id,name,avatar,code FROM people WHERE token=?', hash(sid));
+      const ua = req.headers['user-agent'];
+      const session = sessions.current(sid, ua);
+      let me = session && user(session.uid);
+      const expected = req.headers['x-yipai-player'];
+      if (expected && expected !== me?.id) {
+        res.setHeader('X-Yipai-Session', 'changed');
+        ok(false, '登录身份已变化，请刷新。', 409);
+      }
       if (
         !me &&
         ['/api/boot', '/api/hall'].includes(path) &&
         req.method === 'GET'
       ) {
-        const first = guest(false);
+        const first = transaction(() => guest(false, ua));
         me = first.me;
         setPlayer(res, first.value);
       }
       ok(me, '请刷新页面，允许保存访客身份。', 403);
       if (req.method === 'GET') {
-        if (path === '/api/hall') return json(hall.invoke(me, { op: 'home' }));
+        if (path === '/api/hall')
+          return json({
+            ...hall.invoke(me, { op: 'home' }),
+            accountEnabled: !!cloud || localHost,
+            sessionExpired: !!sid && !session,
+          });
         if (path === '/api/boot') {
           const [page, target] = String(
             req.headers['x-yipai-page'] || '',
@@ -693,15 +843,41 @@ export function platform({
         '请从一拍页面进行操作。',
         403,
       );
-      const b = await body(req);
-      if (path === '/api/hall')
-        return json(transaction(() => hall.invoke(me, b)));
+      const b = await body(req, path === '/api/hall/clip');
+      // Reading the request can yield to a logout or a login in another tab.
+      ok(
+        sessions.current(sid, ua)?.id === session.id,
+        '登录已失效，请刷新。',
+        401,
+      );
+      if (path === '/api/hall/clip') return json(hall.video(me.id, b));
+      if (path === '/api/account') {
+        ok(cloud || localHost, '请在一拍官网或本机管理登录。', 403);
+        if (!['status', 'devices', 'cancel'].includes(b.op))
+          cloud?.limitLogin(req);
+        const { cookie, ...result } = transaction(() =>
+          sessions.invoke(session, b, ua),
+        );
+        if (cookie !== undefined) setPlayer(res, cookie);
+        return json(result);
+      }
+      if (path === '/api/hall') {
+        const result = transaction(() => hall.invoke(me, b));
+        if (b.op === 'friend-card') {
+          const origin = cloud ? cloud.origin : 'http://' + h;
+          result.friendQR = await qr.toDataURL(
+            origin + '/mini.html#friend=' + result.friendCard,
+            { margin: 4, width: 320 },
+          );
+        }
+        return json(result);
+      }
       if (b.connectCode) ok(cloud || localHost, '请在主机上配对', 403);
       if (cloud && path === '/api/recovery')
         return json(transaction(() => recovery.issue(me.id)));
       if (cloud && path === '/api/recover') {
-        const session = transaction(() => recovery.redeem(b.code));
-        setPlayer(res, session);
+        const value = transaction(() => sessions.recover(b.code, session, ua));
+        setPlayer(res, value);
         return json({ ok: true });
       }
       if (
@@ -839,8 +1015,12 @@ export function platform({
   const srv = createServer(router);
   let timer, expiry;
   function beginReports() {
-    wxWeeks.cleanup();
-    expiry = setInterval(() => wxWeeks.cleanup(), 3600000);
+    const cleanup = () => {
+      wxWeeks.cleanup();
+      sessions.cleanup();
+    };
+    cleanup();
+    expiry = setInterval(cleanup, 3600000);
     expiry.unref();
     reports();
     timer = setInterval(() => {
@@ -869,6 +1049,7 @@ export function platform({
         j.controller.abort();
       srv.close();
       exposed?.close();
+      hall.close();
       wxWeeks.close();
       db.close();
     },

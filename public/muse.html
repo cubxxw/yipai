@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>一拍 · 在 Muse 里玩别撞号</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080f23;color:#fffaf2;font:16px/1.55 -apple-system,system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:24px clamp(18px,6vw,38px) 48px}
+header{display:flex;align-items:center;gap:8px}header img{width:34px}
+a{color:#ffda66;text-underline-offset:4px;display:inline-flex;align-items:center;min-height:44px}
+header a{margin-left:auto;font-size:14px}
+h1{margin:.7em 0 .15em;line-height:1.2;font-size:clamp(26px,6vw,34px)}
+p{color:#c0cce5;margin:.45em 0 1em}h2{font-size:18px;margin:1.5em 0 .4em}
+form{background:linear-gradient(145deg,#202f54,#111b39);padding:16px;border:1px solid #354672;border-radius:20px}
+label{font-weight:600}
+input,button,textarea{display:block;width:100%;padding:12px;border-radius:12px;font:inherit;color:inherit;border:1px solid #556794;background:#0b152d;margin-top:10px}
+button{background:#ffda66;color:#101934;cursor:pointer;font-weight:700;border-color:#ffecae}
+button:active{transform:scale(.985)}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #91c1ff;outline-offset:2px}
+textarea{height:155px;font-size:14px}textarea[hidden]{display:none}
+ol{padding-left:1.45em;color:#c0cce5}li{margin-bottom:8px}li::marker{color:#ffda66}
+small{color:#c0cce5;font-size:14px}
+#status{display:block;color:#ffda66;font-size:14px}#status:not(:empty){margin-top:12px}
+code{overflow-wrap:anywhere;color:#fffaf2}
+details{margin-top:20px;border-top:1px solid #354672}summary{cursor:pointer;padding:14px 0}
+</style>
+<main>
+<header><img src="/art/logo.svg" alt="">一拍 <a href="/mini.html#play=number">直接玩网页版 ↗</a></header>
+<h1>在 Muse 私聊里玩一局</h1>
+<p>从 1、3、5 里选一张。选得大就赢，撞号都得 0 分。</p>
+<form>
+<label for="invite">有邀请吗？</label>
+<input id="invite" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="粘贴邀请链接或房间码，留空开新局" maxlength="256">
+<fieldset style="margin:12px 0;border:0;padding:0;display:flex;gap:14px;font-size:14px">
+<legend style="color:#c0cce5">在哪儿玩？</legend>
+<label><input type="radio" name="mode" value="card" style="display:inline;width:auto"> iPhone 卡片</label>
+<label><input type="radio" name="mode" value="chat" style="display:inline;width:auto"> 电脑回复按钮</label>
+</fieldset>
+<button>复制开局指令</button>
+<output id="status" role="status"></output>
+<textarea aria-label="私聊指令" readonly hidden></textarea>
+</form>
+<h2>已在 Muse 收到邀请？</h2>
+<p>先试着回「接局」。没看到三张牌，就在上面粘贴邀请，复制指令给自己的 Muse。</p>
+<ol><li>点一张牌就开局或加入，选好不能改。房主点「复制邀请给 Muse」或「邀请朋友」，确认发给谁。</li><li>两人都选完就揭晓。iPhone 原卡自动更新，电脑点或回复「查看结果」。</li><li>结算后可加一拍好友。房主点「再来一局」，朋友留在原卡或回复「看下一局」就能继续。</li></ol>
+<small>卡片使用独立访客，好友关系仅属于这个身份。重新打开请找原消息。若客户端不支持卡片或工具，使用邀请中的网页链接。</small>
+<details><summary>给 Muse 和 MCP 客户端的接入说明</summary>
+<p>仅用于本人的私聊。用工具取本站 <a href="/muse-card.txt">HTML 互动卡片段</a>，在支持的客户端以内联 HTML 组件原样展示。收到邀请时，只把根节点的 data-invite 空值替换为链接中 #invite= 后的 12 位大写十六进制房间码。邀请不完整就请用户重新提供。请勿代选或转发组件状态。</p>
+<p>支持 Streamable HTTP 的客户端可连接 <code id="endpoint"></code>，调用 <code>yipai_table</code>。默认仅预览。支持 MCP Apps 的宿主可显示互动卡。电脑端使用<a href="/muse-play.md">原生选项接局说明</a>，需能使用独立的 MCP 客户端。</p></details>
+</main><script src="/muse.mjs" type="module"></script></html>

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { platform } from '../server.mjs';
 import { randomUUID } from 'node:crypto';
+import presentation from '../wechat/miniprogram/utils/round.js';
 
 test('rooms survive game changes, hold sealed choices and share the existing friend, Agent and league records', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'party-'));
@@ -68,6 +69,8 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     const preview = await c({ op: 'preview', code });
     assert(!preview.room);
     assert.equal(preview.preview.count, 1);
+    assert.equal(preview.preview.hand, null);
+    await d({ op: 'join-number', id, code, seq: 1, value: 3 }, 409);
     await b({ op: 'enter', id });
     await c({ op: 'enter', code });
     await d({ op: 'room', id }, 403);
@@ -81,6 +84,7 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     assert.equal(finish.rows.length, 3);
     assert.equal(finish.rows[0].note, '差 1 毫秒');
     assert(finish.sealed);
+    assert.equal((await d({ op: 'preview', code })).preview.waitNext, false);
     await a({ ...first, value: 3002 }, 409);
     await b(
       { op: 'next', id, seq: 1, game: 'number', stamp: randomUUID() },
@@ -106,11 +110,36 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     assert.equal(hidden.past.length, 1);
     const end = (await c({ ...first, seq: 2, value: 1 })).room;
     assert.equal(end.sealed, true);
+    assert.equal((await d({ op: 'preview', code })).preview.waitNext, true);
     assert.equal(end.rows[0].note, '猜中了');
     await a({ ...next, game: 'number', seq: 2, stamp: randomUUID() });
     await a({ ...first, seq: 3, value: 5 });
+    const before = await d({ op: 'preview', code });
+    assert.deepEqual(before.preview.hand, {
+      seq: 3,
+      choices: [1, 3, 5].map((value) => ({ label: String(value), value })),
+    });
+    const join = {
+      op: 'join-number',
+      id,
+      code,
+      seq: 3,
+      name: '来客',
+      value: 3,
+    };
+    await d({ ...join, id: randomUUID() }, 409);
+    await d({ ...join, value: 4 }, 400);
+    // The rejected card must not claim a seat or rename the player.
+    const after = await d({ op: 'preview', code });
+    assert.deepEqual(after, before);
     await b({ ...first, seq: 3, value: 5 });
     const last = (await c({ ...first, seq: 3, value: 3 })).room;
+    const late = await d({ op: 'preview', code });
+    assert.equal(late.preview.waitNext, true);
+    assert.equal(late.preview.number, true);
+    assert.equal(late.preview.hand, null);
+    await d(join, 409);
+    assert.equal(late.preview.rows, undefined);
     assert.equal(last.rows[0].note, '3 分');
     assert.equal(last.rows[1].note, '0 分');
     const { room: daily } = await a({
@@ -120,6 +149,8 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
       stamp: randomUUID(),
     });
     assert.equal(daily.daily.board.length, 1);
+    await d(join, 409);
+    await d(read, 403);
     assert(!(await b(read)).room.daily.board);
     await b({ op: 'enroll', id, seq: 4 });
     await c({ op: 'enroll', id, seq: 4 });
@@ -137,7 +168,17 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     const { competitions } = await agent('arena');
     const day = daily.daily.day;
     assert.equal(competitions[0].id, daily.g.contest);
-    await agent('log', { id: daily.g.contest, day, value: 32 });
+    const score = { id: daily.g.contest, day, value: 32 };
+    assert.equal((await agent('sync')).jobs[0].readOnly, true);
+    await call(
+      'agent/v1/log',
+      score,
+      { authorization: 'Bearer ' + token },
+      403,
+    );
+    await a({ op: 'track', id, seq: 4, on: true, readOnly: false });
+    assert.equal((await agent('sync')).jobs[0].readOnly, false);
+    await agent('log', score);
     const rec = { op: 'record', id, seq: 4, day, value: 29 };
     await b(rec);
     const stats = (await c({ ...rec, value: 36 })).room.daily;
@@ -163,10 +204,81 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     assert.equal((await b({ op: 'home' })).rooms.length, 0);
     await b({ op: 'friend', id: aa.me.id, remove: true });
     assert.equal((await a({ op: 'home' })).edges.length, 0);
+
+    const { room: single } = await a({
+      op: 'first-number',
+      stamp: randomUUID(),
+      value: 5,
+    });
+    const accept = { ...join, id: single.id, code: single.code, seq: 1 };
+    const pairResult = await d(accept);
+    assert.equal(pairResult.room.sealed, true);
+    assert.equal(pairResult.room.team.length, 2);
+    assert.equal(pairResult.room.difference, '你落后 2 分');
+    assert.equal(pairResult.me.name, join.name);
+    const retry = await d(accept);
+    assert.deepEqual(retry.room.rows, pairResult.room.rows);
+    await d({ ...accept, value: 1 }, 409);
+    await a({
+      op: 'next',
+      id: single.id,
+      seq: 1,
+      game: 'number',
+      stamp: randomUUID(),
+    });
+    await d(accept, 409);
+    assert.deepEqual((await d({ op: 'room', id: single.id })).room.played, []);
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('duels keep my side stable and count only our visible head-to-head rounds', () => {
+  const { roundView, opponentFor } = presentation;
+  const me = { id: 'a', name: '阿夏' },
+    peer = { id: 'b', name: '小北' },
+    late = { id: 'c', name: '南风' };
+  const a = { ...me, place: 2, detail: '选了 3', note: '3 分' },
+    b = { ...peer, place: 1, detail: '选了 5', note: '5 分' };
+  const tie = { game: 'number', rows: [b, { ...b, id: 'a' }] };
+  const room = {
+    seq: 6,
+    played: ['b', 'a'],
+    done: true,
+    sealed: true,
+    team: [me, peer],
+    g: { id: 'number', kind: 'number' },
+    rows: [b, a],
+    difference: '你落后 2 分',
+    past: [
+      tie,
+      { ...tie, game: 'custom' },
+      { game: 'number', rows: [] },
+      { game: 'number', rows: [b, a, late] },
+      { game: 'number', rows: [b, { ...a, id: 'c' }] },
+    ],
+  };
+  const view = roundView(room, me);
+  assert.equal(view.scores[0].id, me.id);
+  assert.equal(room.rows[0].id, peer.id);
+  assert.equal(view.record, '0 胜 1 平 1 负');
+  assert.equal(roundView(room, peer).record, '1 胜 1 平 0 负');
+  assert.equal(opponentFor(room, me, []).id, peer.id);
+  const changed = { ...room, team: [me, late] };
+  assert.equal(opponentFor(changed, me, []), null);
+  assert.equal(roundView(changed, me).caption, '2 人已揭晓');
+  const observer = { ...changed, done: false, rows: [], difference: '' };
+  assert.equal(roundView(observer, late).record, '');
+  assert.equal(opponentFor(observer, late, []), null);
+  const custom = {
+    ...room,
+    g: { kind: 'number', id: 'customSplit' },
+    rows: tie.rows.map((x) => ({ ...x, note: '2.5 分' })),
+    difference: '',
+  };
+  assert.equal(roundView(custom, me).explanation, '都选了 5，各得 2.5 分');
+  assert.equal(roundView(custom, me).record, '');
 });
 
 test('same-device players get a private handoff, computed results and a new game with the same group', async () => {

@@ -1,0 +1,148 @@
+// Only included in the browser build. The session secret stays in the HttpOnly
+// cookie. Neither the login number nor a recovery code belongs in a URL.
+function restartHall() {
+  history.replaceState(null, '', location.pathname);
+  location.reload();
+}
+function accountRequest(op, data = {}) {
+  return rpc({ op, player: session, ...data }, '/api/account');
+}
+const accountPage = {
+  openAccount() {
+    if (this.data.busy) return;
+    window.YipaiBrowser.address(null, null, 'account');
+    this.open('account');
+    this.setData({ accountState: null, loginError: '' });
+    return this.deviceAction('devices');
+  },
+  accountBack() {
+    const { accountState: s, busy } = this.data;
+    if (busy) return;
+    if (s?.request) return this.deviceAction('cancel', { request: s.request });
+    if (s?.mode && s.mode !== 'devices') return this.deviceAction('devices');
+    const prev = this.backTo.pop() || 'home';
+    if (prev === 'home') this.home();
+    else {
+      window.YipaiBrowser.address(null, null, prev);
+      this.open(prev, false);
+    }
+    this.setData({ accountState: null, loginError: '' });
+  },
+  chooseDevice(e) {
+    if (this.data.busy) return;
+    const { action, id } = e.currentTarget.dataset;
+    const name = this.data.me.name;
+    const state = this.data.accountState;
+    const run = (op, extra) => this.deviceAction(op, extra);
+    const warn =
+      '当前身份「' +
+      name +
+      '」的记录不会合并。要保留访问权限，请先保存找回码或登录另一台设备。';
+    switch (action) {
+      case 'add':
+      case 'restore':
+        this.fields = {};
+        this.dirty = false;
+        return this.setData({ accountState: { mode: action }, loginError: '' });
+      case 'approve': {
+        const code = this.fields.login?.replace(/\s/g, '');
+        if (!/^\d{8}$/.test(code || ''))
+          return this.message('请输入 8 位登录码');
+        return this.confirm(
+          '允许新设备登录「' + name + '」？',
+          '只确认你手中新设备显示的号码。对方将能查看并修改全部一拍数据，也能管理登录设备。',
+          () => run('approve', { code }),
+        );
+      }
+      case 'recover':
+        if (!this.fields.backup) return this.message('请先填写找回码');
+        return this.confirm('使用找回码并退出原设备？', warn, () =>
+          run('recover', { code: this.fields.backup }),
+        );
+      case 'backup':
+        return this.confirm(
+          '生成一次性找回码？',
+          '原找回码会立即失效。请将新码存入密码管理器，不要发给任何人或 Agent。',
+          () => run('backup'),
+        );
+      case 'copyBackup':
+        return wx.setClipboardData({
+          data: state.code,
+          success: () => this.message('已复制，请妥善保存'),
+          fail: () => this.message('请手动选择并复制找回码'),
+        });
+      case 'login':
+        return run('login', { request: state.request });
+      case 'logout':
+        if (!state.backedUp && state.devices.length === 1)
+          return this.message('请先保存找回码或登录另一台设备');
+        return this.confirm(
+          '退出本设备？',
+          '下次登录需要另一台设备确认或使用找回码。',
+          () => run('logout'),
+        );
+      case 'withdraw':
+        return run('withdraw', { id });
+      case 'revoke':
+        return this.confirm(
+          '让这台设备退出？',
+          '它需要重新登录才能访问你的记录。',
+          () => run('revoke', { id }),
+        );
+      case 'request':
+      case 'devices':
+        return run(action);
+    }
+  },
+  async deviceAction(op, data) {
+    if (this.data.busy) return;
+    const id = ++this.requestId;
+    this.setData({ busy: true, loginError: '' });
+    try {
+      const r = await accountRequest(op, data);
+      if (id !== this.requestId) return;
+      if (['logout', 'login', 'recover'].includes(op)) return restartHall();
+      this.fields = {};
+      this.dirty = false;
+      this.setData({ busy: false });
+      if (op === 'cancel') return this.deviceAction('devices');
+      if (r.devices) {
+        r.devices.forEach((d) => {
+          d.date = new Date(d.created).toLocaleString('zh-CN', {
+            month: 'numeric',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+        });
+      }
+      if (op === 'request') r.code = r.code.slice(0, 4) + ' ' + r.code.slice(4);
+      this.setData({
+        accountState: { mode: r.devices ? 'devices' : op, ...r },
+      });
+      wx.pageScrollTo({ scrollTop: 0 });
+    } catch (e) {
+      if (id === this.requestId)
+        this.setData({ busy: false, loginError: e.message });
+    } finally {
+      this.schedule();
+    }
+  },
+  async pollLogin() {
+    const s = this.data.accountState;
+    if (!s?.request || s.expired) return;
+    const id = this.requestId;
+    try {
+      const { name } = await accountRequest('status', { request: s.request });
+      if (id !== this.requestId) return;
+      if (name !== s.name || this.data.loginError)
+        this.setData({ loginError: '', accountState: { ...s, name } });
+    } catch (e) {
+      if (id === this.requestId)
+        this.setData({
+          loginError: e.message,
+          accountState: { ...s, expired: e.status === 410 },
+        });
+    }
+  },
+};

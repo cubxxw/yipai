@@ -11,6 +11,18 @@
 
 组队参考 [Nakama Parties](https://heroiclabs.com/docs/nakama/concepts/parties/)，一拍另外保留离线成员和历史。房间权限参考 [Colyseus Rooms](https://docs.colyseus.io/room)，当前回合异步提交即可，采用前台轮询和服务端事务。三人验收见 `test/parties.test.mjs` 和 `scripts/party-check.mjs`。
 
+## 两个人玩
+
+大厅的「加一关」「换机考」「返片」共用房间、成员和局号。双人局满员后不再接纳新成员。多人房可以继续原来的游戏。从换机考的结果页点「用这道题给朋友加一关」，能从原题里选出一个正确选项和一个干扰项再修改。客人点「我也出一题」会另开房间，朋友写的私题不会带过去。
+
+题目由 [双人玩法](../lib/duo.mjs) 在服务器生成和判分。借鉴 [boardgame.io 的玩家视图](https://raw.githubusercontent.com/boardgameio/boardgame.io/main/src/core/player-view.ts)，给每个玩家单独组装回包。只向[本局授权的 Agent](agents.md#大厅的双人挑战)提供题面。两边都提交后才给对方看选择和依据。换机考只判对错，不奖励网速。双方都对或都错算平局。
+
+返片先等两人进房，房主确认收件人再选片。[Immich 支持成员共享和公开链接](https://docs.immich.app/features/sharing/)。这里采用成员共享，每次读取都核对身份、房间、局号和片段。邀请链接无法直接下载。短片含原声和可能的文件元数据，对方可以另存，分享前须征得许可。小程序需要相册选取能力，浏览器使用本地文件选择器。推荐 H.264 MP4，最多 60 秒、8 MB。时间从 00:00 起，向下取整。选中同一秒也可揭晓。
+
+短片只在单机服务内存暂存 30 分钟，服务器重启、有人退房、解散或换局会提前清除。结算后保留选秒记录。运行中的服务最多暂存 128 MB 视频，部署时只有两个 `hall/clip` 接口需要允许约 11.2 MB 的 JSON 请求。普通请求不变。没有跨实例媒体存储。
+
+运行 `npm run mini:web` 后，`node scripts/duo-check.mjs` 用两个独立的浏览器身份和 FFmpeg 合成短片验收。服务权限见 [duo 测试](../test/duo.test.mjs)，MCP 客户端见 [platform 测试](../test/platform.test.mjs)。测试输入不代表真人对局或模型能力。
+
 ## 微信步数周报
 
 微信运动是单独的双人玩法，正式启用需配置 `liveAppId` 和服务端凭据。示例不会写入房间记录。每天走得多的人赢一分。总步数不决定输赢。
@@ -68,3 +80,17 @@
 ## 真人验证
 
 请没看过这个产品的两个人试。同意前能否说清和谁比、比哪周、别人会看到什么。揭晓后能否在五秒内说对赢家和原因。记录打开邀请到出现比分的时间与中途退出位置。再看一周内，首次接局者有多少人让一位新朋友也拿到自己的比分。分母是首次接局且看过结果的去重人数。另看双方主动续约且次周回来的人数，排除 Agent 请求。没有真人样本时，以上指标都空着。
+
+## 私聊邀请与公众号
+
+[Signal](https://support.signal.org/hc/en-us/articles/360051086971-Group-Link-or-QR-code) 把二维码、可重置的链接和加入审批结合起来。[matrix.to](https://github.com/matrix-org/matrix.to/blob/main/README.md) 用片段定位对象，先预览再跳转。一拍的好友卡可收回，接收方只看到分享者的昵称及双方关系。卡片不直接建立好友关系，收回后服务端会重新校验尚未发出的申请。私密卡片和房间码不放到文章中。网页用浏览器身份，原生小程序用独立身份，不能把两个设备的昵称当作同一个人。
+
+公众号只放 `/mini.html#play=number`，读者明确选牌才在同一事务里建房并落子。原生大厅的[微信转发](https://developers.weixin.qq.com/miniprogram/dev/reference/api/Page)只生成自己的好友卡或房主的邀请。测试号不启用联网大厅。浏览器可用 `node scripts/direct-check.mjs` 以两个临时身份验证，只有明确指定 `--live` 才会访问正式站。公开链接只含游戏名。好友卡或连接码所在的 URL 仅限本人指定的私聊。
+
+### 接邀请时少点一次
+
+[Lichess](https://github.com/lichess-org/lila/blob/master/ui/challenge/src/view.ts) 允许直接接受普通挑战，遇到附加规则则先看详情。一拍只在内置「别撞号」的有效邀请里给出三张牌。房主、规则、昵称和可见范围都在牌前。选一张就加入并出牌，也能先加入稍后再选。自定义游戏和已经揭晓的盲选局保留原来的加入步骤。
+
+`join-number` 核对邀请、房间和局号，再在同一事务内更新昵称、加入、出牌。沿用 [boardgame.io](https://github.com/boardgameio/boardgame.io/blob/main/docs/documentation/secret-state.md) 按玩家返回可见信息的思路，预览只带公开选项和局号。换局要重新选，重试不能改牌。回归用 `node scripts/hall-round-check.mjs`。
+
+房主单独等待时可以点「复制给 Muse」。把邀请语粘贴到自己的 Muse 私聊，确认收件人后交给 Muse Network 私发。网页只确认复制成功，送达要看对方的动态。链接保留井号后的房间码，不含手牌。回到同一个浏览器再点原邀请，可以继续本局。接受一拍好友后，双方的结果页都显示好友状态。「此前的对局」排除本局，「本房交手」包括刚结束的这局。

@@ -156,6 +156,8 @@ test('seven daily duels, catch-up, final receipt, secret decisions and a new ind
   assert.equal(post.jobs.length, 0);
   assert.equal(post.deliveries.length, 1);
   assert.match(post.deliveries[0].text, /你赢了这周/);
+  assert.equal(post.deliveries[0].card.status, 'weekly');
+  assert.match(post.deliveries[0].card.headline, /你赢了这周/);
   await agent('ack', { keys: [post.deliveries[0].key] });
   assert.equal((await agent('sync')).deliveries.length, 0);
   await a('race/record', { id, day: week.last, value: 20, revision: 2 }, 400);
@@ -199,6 +201,10 @@ test('first-time MCP connect exposes only a short code. It expires and cannot be
   const ticket = await invoke('connect');
   assert.match(ticket.code, /^[A-F0-9]{5}-[A-F0-9]{5}$/);
   assert.ok(!JSON.stringify(ticket).includes('token'));
+  assert.equal(
+    ticket.open,
+    url + '/mini.html#connect=' + ticket.code.replace('-', ''),
+  );
   assert.deepEqual(await invoke('connect'), ticket);
   const expired = await a('agent/v1/connect', {});
   await a('confirm-device', { code: ticket.code });

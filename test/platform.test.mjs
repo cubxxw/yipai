@@ -200,7 +200,18 @@ async function connect(p, name, ctx) {
   );
   ctx.after(() => client.close());
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 16);
+  assert.equal(tools.length, 20);
+  assert.match(client.getInstructions(), /yipai_discover/);
+  assert.ok(tools.some((t) => t.name === 'yipai_solve'));
+  const card = tools.find((t) => t.name === 'yipai_table');
+  assert.equal(card.annotations.readOnlyHint, true);
+  assert.equal(card._meta.ui.resourceUri, 'ui://yipai/table.html');
+  const { structuredContent } = await client.callTool({
+    name: card.name,
+    arguments: {},
+  });
+  assert.equal(structuredContent.phase, 'start');
+  assert.deepEqual(structuredContent.choices, [1, 3, 5]);
   assert.ok(tools.some((t) => t.name === 'yipai_connect'));
   return async (tool, args = {}, error = false) => {
     const out = await client.callTool({
@@ -709,3 +720,34 @@ test('personal agents sync totals, overtake, receive reports, and retry delivery
     await a.request('race/end', { id });
     assert.equal((await bob('sync')).jobs.length, 0);
   }));
+
+test('two MCP clients see one identical private exam and can submit once per grant', async (ctx) => {
+  const a = await player(),
+    b = await player();
+  const left = await connect(a, '阿梨', ctx),
+    right = await connect(b, '小石', ctx);
+  const { room, agent } = await a.request('hall', {
+    op: 'create',
+    stamp: randomUUID(),
+    game: 'exam',
+  });
+  const join = await b.request('hall', { op: 'enter', code: room.code });
+  const grant = { op: 'delegate', id: room.id, seq: room.seq, on: true };
+  await a.request('hall', { ...grant, agent: agent.id });
+  assert.deepEqual((await right('desk')).duels, []);
+  await b.request('hall', { ...grant, agent: join.agent.id });
+  const [q] = (await left('desk')).duels;
+  assert.deepEqual([q], (await right('desk')).duels);
+  const solve = { room: q.room, seq: q.seq, pick: 3, reason: '测试用回答' };
+  await left('solve', solve);
+  assert.deepEqual((await left('desk')).duels, []);
+  assert.deepEqual((await right('desk')).duels, [q]);
+  await left('solve', { ...solve, pick: 0 }, true);
+  await right('solve', { ...solve, pick: 0 });
+  const result = (await b.request('hall', { op: 'room', id: room.id })).room;
+  assert.equal(result.sealed, true);
+  assert.deepEqual(
+    result.rows.map((x) => x.source),
+    ['Agent · 小石', 'Agent · 阿梨'],
+  );
+});

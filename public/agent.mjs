@@ -103,7 +103,7 @@ export async function agentAction(action, state, refresh, home, button) {
         location.origin +
         '。先查看 ' +
         location.origin +
-        '/SKILL.md 。使用一拍的 yipai_connect 或本机客户端 connect，把一次性连接码给我，我自己在一拍确认。不要发送密钥。确认后，检查已授权比赛，用已有数据源同步本人日总数，按比赛计划私下发战报。复用已有调度，缺少能力就说明。只跟进我授权的场次，不替我邀请、留言或复赛。',
+        '/SKILL.md\n使用一拍的 yipai_connect 或本机客户端 connect，把一次性连接码给我，我自己在一拍确认。不要发送密钥。确认后，检查已授权比赛，用已有数据源同步本人日总数，按比赛计划私下发战报。复用已有调度，缺少能力就说明。只跟进我授权的场次，不替我邀请、留言或复赛。',
     );
   if (action === 'manual-device') return agentPage(state, true);
   if (action === 'confirm-device') {

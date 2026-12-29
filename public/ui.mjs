@@ -102,18 +102,23 @@ modal.onclick = (e) => {
 export function go(p) {
   location.hash = '/' + p;
 }
+let player;
 export async function request(path, data, headers) {
+  headers = { ...headers, ...(player ? { 'X-Yipai-Player': player } : {}) };
   const r = await fetch(
     '/api/' + path,
     data
       ? {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { ...headers, 'Content-Type': 'application/json' },
           body: JSON.stringify(data),
         }
       : { cache: 'no-store', headers },
   );
+  if (r.headers.get('X-Yipai-Session') === 'changed') location.reload();
   const out = await r.json();
+  if (path === 'boot' && r.ok) player = out.me.id;
+  if (path === 'recover' && r.ok) player = null;
   if (!r.ok) throw Error(out.error || '没能连接一拍。');
   return out;
 }

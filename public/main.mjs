@@ -1230,10 +1230,12 @@ async function act(a, x, btn) {
       return toast(on ? '已加入我的收藏' : '已取消收藏');
     }
     case 'identity':
+      if (document.querySelector('meta[name=yipai-hall]'))
+        return location.assign('/mini.html#login');
       return panel(
         '换设备与找回身份',
         '<p>好友和比赛保存在云端，当前浏览器记住你的身份。换设备或清除网站数据前，请先保存找回码。</p>' +
-          '<p>生成新码后旧码失效。找回码只能使用一次，使用后原浏览器会退出。</p>' +
+          '<p>生成新码后旧码失效。找回码只能使用一次，使用后所有原设备都会退出。</p>' +
           b('issue-code', '生成新找回码', 'primary full') +
           b('redeem-panel', '已有找回码', 'soft full'),
       );
@@ -1252,7 +1254,7 @@ async function act(a, x, btn) {
     case 'redeem-panel':
       return panel(
         '用找回码登录',
-        '<p>登录后将切换身份。原设备会退出，当前访客的比赛不会合并。先保存要保留的身份。</p><input type="password" autocomplete="off" id="recovery" placeholder="粘贴找回码" aria-label="找回码">' +
+        '<p>登录后将切换身份。所有原设备都会退出，当前访客的比赛不会合并。先保存要保留的身份。</p><input type="password" autocomplete="off" id="recovery" placeholder="粘贴找回码" aria-label="找回码">' +
           b('redeem-code', '确认切换', 'primary full'),
       );
     case 'redeem-code':
@@ -1490,8 +1492,8 @@ setInterval(async () => {
 }, 3000);
 if (
   document.querySelector('meta[name=yipai-hall]') &&
-  !location.hash &&
+  (!location.hash || location.hash === '#/connect') &&
   location.pathname === '/'
 )
-  location.replace('/mini.html');
+  location.replace('/mini.html' + (location.hash ? '#connect' : ''));
 else navigate();

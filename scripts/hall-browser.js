@@ -9,6 +9,14 @@ const notify = (title) => {
   toastTimer = setTimeout(() => (toast.hidden = true), 2300);
 };
 window.wx = {
+  createVideoContext: () => ({
+    pause() {
+      movie?.pause();
+    },
+    seek(time) {
+      if (movie) movie.currentTime = time;
+    },
+  }),
   getMenuButtonBoundingClientRect: () => ({ top: 0 }),
   hideShareMenu() {},
   showShareMenu() {},
@@ -21,51 +29,125 @@ window.wx = {
     navigator.clipboard?.writeText(data).then(success, fail) || fail();
   },
 };
-async function rpc(b) {
+async function rpc(b, path = '/api/hall') {
+  const headers = session ? { 'X-Yipai-Player': session } : {};
   let response;
   try {
     response = await fetch(
-      '/api/hall',
+      path,
       b
         ? {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { ...headers, 'Content-Type': 'application/json' },
             body: JSON.stringify(b),
           }
-        : {},
+        : { headers },
     );
   } catch {
     throw Error('网络暂时断开，请重试');
   }
+  if (response.headers.get('X-Yipai-Session') === 'changed') {
+    restartHall();
+    throw Error('登录身份已变化');
+  }
   const data = await response.json();
-  if (!response.ok) throw Error(data.error || '暂时无法连接一拍');
+  if (!response.ok)
+    throw Object.assign(Error(data.error || '暂时无法连接一拍'), {
+      status: response.status,
+    });
   return data;
 }
 function invite() {
   const h = new URLSearchParams(location.hash.slice(1));
-  return { invite: h.get('invite'), room: h.get('room') };
+  const pin = h.get('connect') || '';
+  if (pin) history.replaceState(null, '', location.pathname + '#connect');
+  return {
+    friends: h.has('friends'),
+    friend: h.get('friend'),
+    play: h.get('play'),
+    join: h.get('join'),
+    pin: /^[a-f0-9]{10}$/i.test(pin) ? pin.toUpperCase() : '',
+    invite: h.get('invite'),
+    room: h.get('room'),
+    connect: h.has('connect'),
+    login: h.has('login'),
+  };
 }
+let movie;
 window.YipaiBrowser = {
+  clip: (b) => rpc(b, '/api/hall/clip'),
+  videoTime: () => movie?.currentTime || 0,
+  chooseClip() {
+    return new Promise((resolve, reject) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'video/mp4,video/quicktime';
+      input.oncancel = () => resolve(null);
+      input.onchange = () => {
+        const file = input.files[0];
+        if (!file) return resolve(null);
+        if (file.size > 8388608)
+          return reject(Error('视频超过 8 MB，请先截短'));
+        const reader = new FileReader();
+        reader.onerror = () => reject(Error('读取视频失败，请重选'));
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.readAsDataURL(file);
+      };
+      input.click();
+    });
+  },
+  clipURL(data) {
+    return URL.createObjectURL(
+      new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], {
+        type: 'video/mp4',
+      }),
+    );
+  },
+  discardClip(url) {
+    if (movie) {
+      movie.pause();
+      movie.removeAttribute('src');
+      movie = null;
+    }
+    URL.revokeObjectURL(url);
+  },
   web: true,
   origin: location.origin,
   async call(b) {
     if (!session) {
       const home = await rpc();
-      session = true;
+      session = home.me.id;
+      appPage.data.accountEnabled = home.accountEnabled;
+      if (home.sessionExpired) notify('此设备已退出，可在「我的」重新登录');
       if (b.op === 'home') return home;
     }
     return rpc(b.op === 'home' ? null : b);
   },
-  address(id, code) {
-    const h = code
-      ? '#invite=' + encodeURIComponent(code)
-      : id
-        ? '#room=' + encodeURIComponent(id)
-        : '';
+  address(id, code, screen, card) {
+    const h =
+      screen === 'suggestion'
+        ? '#play=' + encodeURIComponent(card)
+        : screen === 'preview' && !code && card
+          ? '#join=' + encodeURIComponent(card)
+          : screen === 'contact' && card
+            ? '#friend=' + encodeURIComponent(card)
+            : screen === 'trial'
+              ? '#play=number'
+              : screen === 'friends'
+                ? '#friends'
+                : code
+                  ? '#invite=' + encodeURIComponent(code)
+                  : id
+                    ? '#room=' + encodeURIComponent(id)
+                    : screen === 'agent'
+                      ? '#connect'
+                      : screen === 'account'
+                        ? '#login'
+                        : '';
     if (location.hash !== h)
       history.replaceState(null, '', location.pathname + h);
   },
-  async share(url, title) {
+  async share(url, title, friend = false) {
     if (navigator.share) {
       try {
         await navigator.share({ title, url });
@@ -76,10 +158,18 @@ window.YipaiBrowser = {
     }
     try {
       await navigator.clipboard.writeText(url);
-      notify('邀请链接已复制，发给朋友就能进房');
+      return true;
     } catch {
-      window.prompt('复制邀请链接发给朋友', url);
+      this.manualCopy(url, friend);
     }
+  },
+  manualCopy(url, friend) {
+    window.prompt(
+      friend
+        ? '请手动复制好友链接，或让朋友扫码'
+        : '请手动复制邀请链接，私发给朋友',
+      url,
+    );
   },
   reports() {
     location.href = '/#/reports';
@@ -94,8 +184,28 @@ window.YipaiBrowser = {
 const tree = $gwx('./pages/hall/index.wxml');
 const buildNode = (x) => {
   if (typeof x !== 'object') return document.createTextNode(String(x));
-  const field = x.tag === 'wx-input';
-  const n = document.createElement(field ? 'input' : x.tag);
+  if (x.tag === 'wx-video') {
+    const src = x.attr.src;
+    if (!src.startsWith('blob:')) throw Error('无效的短片地址');
+    if (!movie || movie.src !== src) {
+      movie = document.createElement('video');
+      movie.className = 'reel-video';
+      movie.controls = true;
+      movie.playsInline = true;
+      movie.id = 'reel';
+
+      movie.ontimeupdate = () =>
+        appPage.movieTime({ detail: { currentTime: movie?.currentTime || 0 } });
+      movie.onerror = () => appPage.movieError();
+      movie.src = src;
+    }
+    return movie;
+  }
+  const multiline = x.tag === 'wx-textarea';
+  const field = x.tag === 'wx-input' || multiline;
+  const n = document.createElement(
+    multiline ? 'textarea' : field ? 'input' : x.tag,
+  );
   const fire = (method, value) =>
     appPage[method]({ currentTarget: n, detail: { value } });
   for (const [k, v] of Object.entries(x.attr || {})) {
@@ -103,16 +213,18 @@ const buildNode = (x) => {
       n.setAttribute('role', 'button');
       n.tabIndex = 0;
       n.onclick = () => {
-        if (!n.hasAttribute('disabled')) fire(v);
+        if (!n.hasAttribute('disabled') && !appPage.data.busy) fire(v);
       };
-      n.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          n.click();
-        }
+      n.onkeydown = n.onkeyup = keyboardPress;
+      n.onblur = () => {
+        if (pressed === n) release();
       };
+      n.action = v;
     } else if (k === 'src') {
-      if (!/^\/art\/[a-z0-9-]+\.(webp|svg)$/.test(v))
+      if (
+        !/^\/art\/[a-z0-9-]+\.(webp|svg)$/.test(v) &&
+        !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(v)
+      )
         throw Error('Unknown artwork');
       n.style.backgroundImage = 'url("' + v + '")';
     } else if (k === 'bindinput') n.oninput = () => fire(v, n.value);
@@ -122,30 +234,100 @@ const buildNode = (x) => {
       };
     else if (field && k === 'type' && v === 'digit') n.inputMode = 'decimal';
     else if (v !== false && v !== undefined && v !== null)
-      n.setAttribute(k, String(v));
+      // wcc normalizes aria-label / aria-expanded into camelCase.
+      n.setAttribute(k.replace(/^aria(?=[A-Z])/, 'aria-'), String(v));
+  }
+  if (n.action && n.hasAttribute('disabled')) {
+    n.tabIndex = -1;
+    n.setAttribute('aria-disabled', 'true');
   }
   if (field) {
+    if (multiline) n.value = x.attr.value || '';
     n.autocomplete = 'off';
-    n.setAttribute('aria-label', n.placeholder || n.dataset.field);
+    if (n.dataset.field === 'backup') n.type = 'password';
+    if (n.dataset.field === 'login') n.inputMode = 'numeric';
+    if (['progressAt', 'resultAt'].includes(n.dataset.field)) n.type = 'time';
+    if (!n.hasAttribute('aria-label'))
+      n.setAttribute('aria-label', n.placeholder || n.dataset.field);
   }
   for (const c of x.children || []) n.appendChild(buildNode(c));
   return n;
 };
 window.Page = (page) => {
   appPage = page;
+  Object.assign(page, accountPage);
   page.setData = (patch) => {
+    const prev = { ...page.data };
+    const active = document.activeElement;
+    const focused =
+      main.contains(active) && (active.action || active.dataset.field);
+    const selection =
+      focused && active.selectionStart != null
+        ? [active.selectionStart, active.selectionEnd]
+        : null;
+    resetTilt();
+    release();
     Object.assign(page.data, patch);
     const fragment = tree(page.data);
+    const playing = movie && !movie.paused;
     main.replaceChildren(buildNode(fragment));
+    if (playing && movie?.isConnected) movie.play().catch(() => {});
     if (page.dirty)
-      for (const n of main.querySelectorAll('input'))
+      for (const n of main.querySelectorAll('input,textarea'))
         n.value = page.fields[n.dataset.field] ?? n.value;
+    if (
+      focused &&
+      prev.screen === page.data.screen &&
+      prev.room?.id === page.data.room?.id &&
+      prev.room?.seq === page.data.room?.seq
+    ) {
+      const target = [
+        ...main.querySelectorAll(
+          'input,textarea,[role=button]:not([disabled])',
+        ),
+      ].find(
+        (n) =>
+          n.action === active.action &&
+          JSON.stringify(n.dataset) === JSON.stringify(active.dataset),
+      );
+      target?.focus({ preventScroll: true });
+      if (selection) target?.setSelectionRange(...selection);
+    }
+    hallTransition(prev, page.data);
+    const { screen, turn, picking, error } = page.data;
+    const status = document.getElementById('turn-status');
+    const message =
+      error ||
+      (picking != null
+        ? '正在提交选牌'
+        : screen === 'room' && turn?.number
+          ? [
+              turn.caption,
+              turn.heading,
+              turn.explanation,
+              turn.record,
+              turn.next,
+              page.data.friendName
+                ? '已和' + page.data.friendName + '成为好友'
+                : '',
+            ]
+              .filter(Boolean)
+              .join('。')
+          : '');
+    if (status.textContent !== message) status.textContent = message;
   };
 };
 window.addEventListener('hashchange', () => {
   const q = invite();
-  if (q.invite) appPage.load({ op: 'preview', code: q.invite });
+  if (q.friend) appPage.load({ op: 'see-friend', card: q.friend });
+  else if (q.friends) appPage.load({ op: 'home' }, 'friends');
+  else if (q.play === 'number') appPage.load({ op: 'try-number' });
+  else if (q.play) appPage.suggest(q.play);
+  else if (q.join) appPage.load({ op: 'preview', id: q.join });
+  else if (q.invite) appPage.load({ op: 'preview', code: q.invite });
   else if (q.room) appPage.load({ op: 'room', id: q.room });
+  else if (q.connect) appPage.openConnect(q.pin);
+  else if (q.login && appPage.data.accountEnabled) appPage.account();
   else appPage.home();
 });
 document.addEventListener('visibilitychange', () =>
@@ -153,5 +335,5 @@ document.addEventListener('visibilitychange', () =>
 );
 window.addEventListener('resize', () => {
   for (const update of window.__rpxRecalculatingFuncs__)
-    update({ width: main.clientWidth });
+    update({ width: hallWidth() });
 });
