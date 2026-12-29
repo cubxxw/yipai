@@ -9,7 +9,9 @@ import presentation from '../wechat/miniprogram/utils/round.js';
 
 test('rooms survive game changes, hold sealed choices and share the existing friend, Agent and league records', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'party-'));
-  const launch = () => platform({ port: 54866, dir, localOnly: true });
+  let now = Date.now();
+  const launch = () =>
+    platform({ port: 54866, dir, localOnly: true, now: () => now });
   let server = launch();
   try {
     const url = await server.start();
@@ -48,6 +50,7 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
       call('mini/hall', body, { authorization: 'Bearer ' + ticket }, status);
     const aa = await a({ op: 'home' }),
       bb = await b({ op: 'home' });
+    assert.equal(aa.guest, true);
     assert.equal(aa.rooms.length, 0);
     assert.equal(aa.edges.length, 0);
     await a({ op: 'friend', code: bb.me.code });
@@ -66,6 +69,19 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     } = await a(create);
     assert.equal((await a(create)).room.id, id);
     assert.equal((await b({ op: 'home' })).invites.length, 1);
+    const register = { op: 'register', player: aa.me.id, name: '小岛' };
+    await a({ ...register, player: bb.me.id }, 409, 'account');
+    await a({ ...register, name: ' ' }, 400, 'account');
+    assert.equal((await a(register, 200, 'account')).name, register.name);
+    assert.equal(
+      (await a({ ...register, name: '重试' }, 200, 'account')).name,
+      register.name,
+    );
+    const claimed = await a({ op: 'home' });
+    assert(!claimed.guest);
+    assert.equal(claimed.me.id, aa.me.id);
+    assert.equal(claimed.rooms[0].id, id);
+    assert.equal(claimed.edges[0].id, bb.me.id);
     const preview = await c({ op: 'preview', code });
     assert(!preview.room);
     assert.equal(preview.preview.count, 1);
@@ -108,10 +124,25 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     assert.equal(hidden.rows.length, 1);
     assert.equal(hidden.rows[0].note, '已选好');
     assert.equal(hidden.past.length, 1);
+    const records = { op: 'records' };
+    const partial = (await a(records)).records;
+    assert.equal(partial.total, 1);
+    assert.equal(partial.entries[0].kind, 'clock');
+    assert(!JSON.stringify(partial).includes('飞机'));
+    assert.equal((await d(records)).records.total, 0);
+    await a({ ...records, filter: 'unknown' }, 400);
+    await a({ ...records, offset: -1 }, 400);
     const end = (await c({ ...first, seq: 2, value: 1 })).room;
     assert.equal(end.sealed, true);
     assert.equal((await d({ op: 'preview', code })).preview.waitNext, true);
     assert.equal(end.rows[0].note, '猜中了');
+    const revealed = (await a(records)).records.entries[0];
+    assert.equal(revealed.seq, 2);
+    assert.equal(revealed.finished, now);
+    now += 60000;
+    await d({ op: 'enter', code });
+    await d({ op: 'leave', id });
+    assert.deepEqual((await a(records)).records.entries[0], revealed);
     await a({ ...next, game: 'number', seq: 2, stamp: randomUUID() });
     await a({ ...first, seq: 3, value: 5 });
     const before = await d({ op: 'preview', code });
@@ -198,9 +229,22 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     assert.equal(revived.room.team.length, 3);
     assert.equal(revived.room.past.length, 3);
     assert.equal(revived.leagues.length, 1);
+    assert.equal(revived.guest, undefined);
+    const saved = (await a({ ...records, filter: 'number' })).records;
+    assert.equal(saved.total, 3);
+    assert.equal(saved.entries.length, 1);
+    assert.equal(saved.entries[0].players.length, 3);
+    assert(saved.entries[0].finished > 0);
+    assert.equal((await c(records)).records.total, 3);
     await c({ op: 'leave', id });
     await c(read, 403);
+    assert.equal((await c({ ...read, watch: true })).room, null);
+    assert.equal((await b({ ...read, watch: true })).room.id, id);
+    assert.equal((await c(records)).records.total, 0);
     await a({ op: 'leave', id });
+    await b(read, 404);
+    assert.equal((await b({ ...read, watch: true })).room, null);
+    assert.equal((await b(records)).records.total, 0);
     assert.equal((await b({ op: 'home' })).rooms.length, 0);
     await b({ op: 'friend', id: aa.me.id, remove: true });
     assert.equal((await a({ op: 'home' })).edges.length, 0);

@@ -205,7 +205,7 @@ try {
     'only the daily race remains listed',
   );
   await snap(a, 'return');
-  await tap(a, '.navitem');
+  await tap(a, '.navitem[data-to=friends]');
   await a.getByText('一起玩', { exact: true }).first().click();
   await wait(a, '.code');
   await tap(b, '.back');

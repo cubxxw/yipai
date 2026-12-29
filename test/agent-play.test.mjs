@@ -101,6 +101,20 @@ test('play discovery, approval and direct friend invitations through two MCP tra
   assert.equal(pub.games.length, 10);
   assert.deepEqual(pub, await priv.call('discover'));
   assert(!pub.friends);
+  for (const destination of [
+    'login',
+    'register',
+    'friends',
+    'create',
+    'profile',
+    'records',
+  ]) {
+    const entry = await publicClient.call('discover', { destination });
+    assert.equal(entry.open, origin + '/mini.html#' + destination);
+    assert.deepEqual(entry, await priv.call('discover', { destination }));
+    assert(!entry.records && !entry.friends);
+  }
+  await publicClient.call('discover', { destination: 'other' }, true);
   assert.equal(
     (await priv.call('discover', { players: 3, style: 'agents' })).games.some(
       (g) => g.players === '2',
@@ -183,6 +197,12 @@ test('play discovery, approval and direct friend invitations through two MCP tra
   assert.equal(after.suggestions[0].id, 'twist');
   assert.equal(after.friends.find((x) => x.id === B.id).last.id, 'exam');
   assert(!JSON.stringify(after).includes(room.g.prompt));
+  const recent = await priv.call('discover', { destination: 'records' });
+  assert.deepEqual(recent.records, {
+    total: 1,
+    counts: [{ kind: 'exam', count: 1 }],
+  });
+  assert(!recent.friends && !JSON.stringify(recent).includes(room.g.prompt));
   const right = { op: 'invite-right', agent, friend: B.id, on: true };
   await A.hall({ ...right, friend: D.id }, 403);
   await A.hall(right);
@@ -270,6 +290,7 @@ test('play discovery, approval and direct friend invitations through two MCP tra
     true,
   );
   await A.hall({ op: 'social', on: false });
+  assert(!(await priv.call('discover', { destination: 'records' })).records);
   assert(!(await priv.call('discover')).friends);
   await priv.call('invite', request, true);
   await A.hall({ op: 'social', on: true });

@@ -77,7 +77,7 @@ try {
   await p.fill('#deviceCode', a.code);
   await act(p, 'confirm-device');
   await p.waitForURL('**/#/reports');
-  await p.goto(origin);
+  await p.goto(origin + '/#/');
   await act(p, 'race-new:walk');
   assert.ok(await p.isChecked('#withAgent'));
   await snap(p, 'new');

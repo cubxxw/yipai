@@ -284,6 +284,7 @@ test('two MCP clients play through sealed cards, assignments, feedback and revoc
   await ben('guess', { room: other.id, pick: 1 }, true);
   const def = (await ana('templates')).find((t) => t.kind === 'clock');
   const draft = await ana('draft', { definition: def });
+  assert.equal(draft.open, origin + '/#/edit/' + draft.id);
   assert.equal(
     (await a.boot()).mine.find((t) => t.id === draft.id).published,
     false,

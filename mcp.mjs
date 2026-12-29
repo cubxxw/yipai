@@ -48,6 +48,9 @@ async function invoke(action, args, token) {
     throw Object.assign(Error(data.error || '请重新连接'), {
       status: res.status,
     });
+  if (action === 'draft') {
+    data.open = url.origin + '/#/edit/' + encodeURIComponent(data.id);
+  }
   if (action === 'arena' && data.play?.inbox) {
     for (const item of data.play.inbox) item.open = url.origin + item.open;
   }
@@ -343,13 +346,17 @@ if (process.argv[2] === 'connect') {
       config,
     })),
   );
-  tool('draft', '提交玩法私有草稿。用 templates 中的格式，发布由本人决定。', {
-    definition: z.object({
-      kind: z.string(),
-      title: z.string(),
-      desc: z.string(),
-      config: z.record(z.string(), z.unknown()),
-    }),
-  });
+  tool(
+    'draft',
+    '用 templates 格式保存私有草稿。把 open 链接交给本人编辑、试玩和决定是否发布。',
+    {
+      definition: z.object({
+        kind: z.string(),
+        title: z.string(),
+        desc: z.string(),
+        config: z.record(z.string(), z.unknown()),
+      }),
+    },
+  );
   await server.connect(new StdioServerTransport());
 }

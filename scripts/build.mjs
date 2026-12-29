@@ -46,3 +46,6 @@ writeFileSync(
     .replace('src="main.mjs"', 'src="' + filename + '"'),
 );
 console.log(filename, bundle.contents.length, 'bytes');
+
+// Ship the same player entry point as mini:web, without requiring Chrome.
+await import('./hall-build.mjs');

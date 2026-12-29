@@ -70,7 +70,9 @@ function invite() {
     invite: h.get('invite'),
     room: h.get('room'),
     connect: h.has('connect'),
+    resume: h.has('resume'),
     login: h.has('login'),
+    page: ['profile', 'register', 'create', 'records'].find((k) => h.has(k)),
   };
 }
 let movie;
@@ -124,8 +126,9 @@ window.YipaiBrowser = {
     return rpc(b.op === 'home' ? null : b);
   },
   address(id, code, screen, card) {
-    const h =
-      screen === 'suggestion'
+    const h = ['register', 'records', 'create', 'profile'].includes(screen)
+      ? '#' + screen
+      : screen === 'suggestion'
         ? '#play=' + encodeURIComponent(card)
         : screen === 'preview' && !code && card
           ? '#join=' + encodeURIComponent(card)
@@ -176,6 +179,16 @@ window.YipaiBrowser = {
   },
   week() {
     location.href = '/week.html';
+  },
+  visit(key) {
+    const paths = {
+      studio: 'studio',
+      works: 'mine/works',
+      solo: 'mine',
+      weeks: '',
+      reports: 'reports',
+    };
+    if (Object.hasOwn(paths, key)) location.href = '/#/' + paths[key];
   },
   more() {
     location.href = '/#/quick';
@@ -246,6 +259,12 @@ const buildNode = (x) => {
     n.autocomplete = 'off';
     if (n.dataset.field === 'backup') n.type = 'password';
     if (n.dataset.field === 'login') n.inputMode = 'numeric';
+    if (
+      ['login', 'pin', 'backup', 'friend', 'code'].includes(n.dataset.field)
+    ) {
+      n.spellcheck = false;
+      n.setAttribute('autocorrect', 'off');
+    }
     if (['progressAt', 'resultAt'].includes(n.dataset.field)) n.type = 'time';
     if (!n.hasAttribute('aria-label'))
       n.setAttribute('aria-label', n.placeholder || n.dataset.field);
@@ -268,6 +287,13 @@ window.Page = (page) => {
     resetTilt();
     release();
     Object.assign(page.data, patch);
+    if (prev.screen !== page.data.screen) {
+      clearTimeout(toastTimer);
+      toast.hidden = true;
+    }
+    document.title = page.data.title
+      ? page.data.title + ' · 一拍'
+      : '一拍 · 和朋友一起玩';
     const fragment = tree(page.data);
     const playing = movie && !movie.paused;
     main.replaceChildren(buildNode(fragment));
@@ -326,7 +352,8 @@ window.addEventListener('hashchange', () => {
   else if (q.join) appPage.load({ op: 'preview', id: q.join });
   else if (q.invite) appPage.load({ op: 'preview', code: q.invite });
   else if (q.room) appPage.load({ op: 'room', id: q.room });
-  else if (q.connect) appPage.openConnect(q.pin);
+  else if (q.connect) appPage.openConnect(q.pin, q.resume);
+  else if (q.page) appPage.enterHub(q.page);
   else if (q.login && appPage.data.accountEnabled) appPage.account();
   else appPage.home();
 });

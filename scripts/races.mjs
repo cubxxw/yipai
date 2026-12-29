@@ -22,6 +22,16 @@ async function api(p, route, data) {
   assert.equal(res.status(), 200, route);
   return res.json();
 }
+async function raceHome(p) {
+  const logo = p.locator('.logo');
+  const hall = (await logo.getAttribute('href')) === '/mini.html';
+  await logo.click();
+  if (hall) {
+    await p.locator('.navitem[data-to=profile]').click();
+    await p.getByText('对局记录', { exact: true }).click();
+    await p.locator('[data-path=weeks]').click();
+  }
+}
 async function player(name, n) {
   const p = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -33,7 +43,7 @@ async function player(name, n) {
   p.on('response', (r) => {
     if (r.status() >= 400) errors.push(r.status() + ' ' + r.url());
   });
-  await p.goto(url);
+  await p.goto(url + '/#/');
   await p.waitForSelector('.sports');
   await api(p, 'profile', { name, avatar: n });
   p.person = (await api(p, 'boot')).me;
@@ -89,7 +99,7 @@ try {
   await a.getByText(/你赢了，领先 1 分钟/).waitFor();
   await snap(a, 'demo');
   assert.equal((await api(a, 'boot')).arena.live.length, 0);
-  await a.locator('.logo').click();
+  await raceHome(a);
   await a.waitForSelector('.sports');
   await api(a, 'friend', { id: b.person.id });
   await api(b, 'friend', { id: a.person.id });
@@ -148,7 +158,7 @@ try {
   await a.locator('a[href="#/reports"]').first().click();
   await a.getByText(/已更正/).waitFor();
   await snap(a, 'reports');
-  await a.locator('.logo').click();
+  await raceHome(a);
   await a.locator('.activeRace').waitFor();
   await snap(a, 'active');
   await a.locator('.create').click();

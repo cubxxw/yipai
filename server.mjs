@@ -237,6 +237,8 @@ export function platform({
       me.avatar,
       me.code,
     );
+    // Existing players predate explicit sign-up. Only mark fresh web guests.
+    if (!mini && !cardOnly) run('INSERT INTO web_guests(uid) VALUES(?)', me.id);
     return {
       value: cardOnly ? null : mini ? value : sessions.open(me.id, ua),
       me,
@@ -631,15 +633,20 @@ export function platform({
           '页面不存在',
           404,
         );
-        if (cloud && fname === 'index.html') {
+        if (fname === 'index.html') {
           const html = readFileSync(f, 'utf8').replace(
             '</head>',
             (existsSync(join(dist, 'wechat/web/mini.html'))
-              ? '<meta name="yipai-hall" content="yes">'
+              ? '<meta name="yipai-hall" content="' +
+                (cloud ? 'yes' : 'local') +
+                '">'
               : '') +
-              '<meta property="og:image" content="' +
-              cloud.origin +
-              '/art/race.webp"></head>',
+              (cloud
+                ? '<meta property="og:image" content="' +
+                  cloud.origin +
+                  '/art/race.webp">'
+                : '') +
+              '</head>',
           );
           return send(200, type, html);
         }
@@ -798,6 +805,7 @@ export function platform({
         if (path === '/api/hall')
           return json({
             ...hall.invoke(me, { op: 'home' }),
+            guest: sessions.isGuest(me.id),
             accountEnabled: !!cloud || localHost,
             sessionExpired: !!sid && !session,
           });
@@ -863,6 +871,7 @@ export function platform({
       }
       if (path === '/api/hall') {
         const result = transaction(() => hall.invoke(me, b));
+        result.guest = sessions.isGuest(me.id);
         if (b.op === 'friend-card') {
           const origin = cloud ? cloud.origin : 'http://' + h;
           result.friendQR = await qr.toDataURL(

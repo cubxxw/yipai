@@ -10,6 +10,7 @@
     "start": "node server.mjs",
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
+    "check:hub": "node scripts/hub-check.mjs",
     "check:browser": "node scripts/browser.mjs && node scripts/duels.mjs && node scripts/races.mjs && node scripts/agent-routine.mjs && node scripts/weeks.mjs",
     "mini:prepare": "node scripts/mini-prepare.mjs",
     "mini:build": "node scripts/mini-build.mjs",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
+    "miniprogram-compiler": "0.2.3",
     "playwright-core": "1.56.1",
     "prettier": "3.6.2"
   },
