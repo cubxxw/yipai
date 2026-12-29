@@ -154,9 +154,11 @@ try {
   await label(a, '挑战朋友').click();
   assert.equal(await a.evaluate(() => window.copied), undefined);
   await inspect(a, 'solo');
-  await label(a, '复制给 Muse').click();
+  await label(a, '复制给助手').click();
   const promptText = await a.evaluate(() => window.copied);
   assert.ok(promptText.includes('先问我') && promptText.includes('确认后'));
+  assert.match(promptText, /不能私发时只拟邀请语/);
+  assert.ok(promptText.includes(origin + '/muse'));
   assert.ok(
     promptText
       .split('\n')

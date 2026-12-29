@@ -60,6 +60,20 @@ function relay(phase, me) {
 function localOnly(origin) {
   return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(origin);
 }
+// This handoff is safe to inspect before pairing. No player, code or room data.
+function connectionTask(origin) {
+  return [
+    '请帮我接入一拍，推荐一个现在能玩的双人游戏，再说说下一局怎么变。先不邀请任何人。',
+    '有一拍工具时，用 yipai_discover 看玩法。需要配对且已有可信客户端时，用 yipai_connect，把 open 链接单独发给我，等我确认。不要索取密钥或登录码。',
+    '使用 OpenAPI 时先调 yipai_games。只能读网页时，先查下面的公开玩法。没配对就告诉我，不能联网就把大厅链接给我。',
+    origin + '/api/pa/games?players=2',
+    origin + '/mini.html',
+    '有命令行或 OpenAPI 工具时，接入说明见下方。不要自行安装软件。',
+    origin + '/SKILL.md',
+    '已有连接码时由我手动输入。',
+    origin + '/mini.html#connect',
+  ].join('\n');
+}
 function task(origin, id, me, daily) {
   const times = daily.relay.plans
     .filter((p) => p.enabled)
@@ -82,7 +96,7 @@ function task(origin, id, me, daily) {
       ' ' +
       times +
       '。按返回的计划建立或复用一个任务，告诉我下次时间和如何停止。没有调度能力不要称已开启。只读战报，不采集或写入成绩，不联系朋友。',
-    '只发到期的 deliveries。用 card 显示状态、分差和操作，链接单独一行。缺数不判负，更正标版本。按站点、本人和 key 去重，确认私聊接收才 yipai_ack，撤权即停。',
+    '只发到期的 deliveries。用 card 显示状态、分差和操作。纯文字用 card.fallback 或 text。链接单独一行。缺数不判负，更正标版本。按站点、本人和 key 去重，确认私聊接收才 yipai_ack，撤权即停。',
   ].join('\n');
 }
 // A self-contained fictional example. Never substitute real player or race data.
@@ -94,4 +108,4 @@ const sampleTask = [
   '更正示例：已结算。你赢了，领先 5 分钟。更正替代旧结论。',
   '不能渲染交互卡时用文字。不要链接、排程、访问数据、申请配对或联系他人。',
 ].join('\n');
-module.exports = { relay, task, localOnly, sampleTask };
+module.exports = { relay, task, localOnly, sampleTask, connectionTask };

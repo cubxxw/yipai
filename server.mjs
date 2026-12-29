@@ -1,4 +1,5 @@
 import { tables } from './lib/table.mjs';
+import { paEndpoint } from './lib/pa.mjs';
 import { tableEndpoint, fragment } from './lib/table-mcp.mjs';
 import { parties } from './lib/parties.mjs';
 import { walkingWeeks, wechatLogin } from './lib/wechat.mjs';
@@ -309,7 +310,13 @@ export function platform({
       str += chunk;
       ok(str.length < (clip ? 11186000 : 36000), '内容太长了');
     }
-    const data = parse(str);
+    let data;
+    try {
+      data = parse(str);
+    } catch {
+      // JSON.parse may include private request fragments in its error message.
+      ok(false, '请提交有效的 JSON 对象。');
+    }
     ok(data && typeof data === 'object' && !Array.isArray(data));
     return data;
   }
@@ -585,6 +592,7 @@ export function platform({
     });
     return opening;
   }
+  const pa = paEndpoint({ agents, transaction });
   async function router(req, res) {
     const send = (s, t, p, immutable = false) => {
       res.writeHead(s, {
@@ -751,6 +759,10 @@ export function platform({
         );
         const data = await body(req);
         return json(transaction(() => cards.invoke(seat, data)));
+      }
+      if (path.startsWith('/api/pa/')) {
+        ok(cloud || localHost, '请使用 HTTPS 站点或本机地址。', 403);
+        return json(await pa(req, path, cloud?.origin || 'http://' + h, body));
       }
       if (path === '/api/mcp') {
         ok(

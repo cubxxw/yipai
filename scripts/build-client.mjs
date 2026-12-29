@@ -18,6 +18,7 @@ try {
     'mcp.mjs',
     'package-lock.json',
     'lib/play-mcp.mjs',
+    'lib/agent-tools.mjs',
     'lib/play-guide.mjs',
     'lib/duo-cards.mjs',
     'lib/table-mcp.mjs',

@@ -1,4 +1,10 @@
-const { relay, task, localOnly, sampleTask } = require('../../utils/relay');
+const {
+  relay,
+  task,
+  localOnly,
+  sampleTask,
+  connectionTask,
+} = require('../../utils/relay');
 const api = require('../../utils/hall-transport');
 const { roundView, opponentFor } = require('../../utils/round');
 const stamp = () =>
@@ -1518,11 +1524,7 @@ Page({
         : kind === 'friendLink'
           ? this.cardUrl()
           : kind === 'skill'
-            ? '请阅读下面的一拍接入说明。\n' +
-              api.origin +
-              '/SKILL.md\n只在已安装一拍工具或可信客户端时执行。先检查连接，需要配对就调用 yipai_connect，把返回的 open 链接单独发一行，等我确认。确认后调用 yipai_discover，推荐一个现在能玩的游戏和下一局的新玩法。没有工具请说明，不能编造连接码或索要密钥。手动输入页如下。\n' +
-              api.origin +
-              '/mini.html#connect'
+            ? connectionTask(api.origin)
             : kind === 'player'
               ? this.data.me.code
               : kind === 'site'
@@ -1553,12 +1555,12 @@ Page({
   },
   markCopied(kind, url) {
     if (!this.visible) return;
-    if (kind === 'invite' || kind === 'muse') {
+    if (kind === 'invite' || kind === 'assistant') {
       if (!this.data.room?.code || this.url() !== url) return;
     } else if (!this.data.friendCard || this.cardUrl() !== url) return;
     this.setData({ copied: kind });
-    if (kind === 'muse')
-      return this.message('已复制，粘贴到 Muse 私聊，再确认收件人');
+    if (kind === 'assistant')
+      return this.message('已复制，发给助手后再确认收件人和渠道');
     this.message(
       kind === 'invite'
         ? '链接已复制，发给朋友就能进房'
@@ -1568,24 +1570,25 @@ Page({
   url() {
     return api.origin + '/mini.html#invite=' + this.data.room.code;
   },
-  copyMuse() {
-    if (!this.data.room?.host || !this.data.room.code) return;
+  copyForAssistant() {
+    if (!this.data.room?.host || !this.data.room.code || !this.data.canInvite)
+      return;
     const url = this.url();
     // Keep user-entered game titles and names out of agent instructions.
     const card =
       this.data.room.g?.id === 'number'
-        ? '朋友可以让自己的 Muse 按 ' +
+        ? '如果对方用 Muse，可按 ' +
           api.origin +
           '/muse 里的说明，用以下邀请打开私聊互动卡。'
         : '';
     const data =
-      '请先问我要邀请谁。等我确认后，只通过 Muse Network 私发给指定的朋友。原样分享一拍链接，保留 # 后面的房间码，不代玩。' +
+      '请先问我要邀请谁、用哪个私聊渠道。等我确认后，只私发给指定的朋友。原样保留一拍链接和 # 后的房间码，不代玩。不能私发时只拟邀请语，交给我自己发。' +
       card +
       '\n' +
       url;
     wx.setClipboardData({
       data,
-      success: () => this.markCopied('muse', url),
+      success: () => this.markCopied('assistant', url),
       fail: () => this.message('没能复制，请用「复制链接」私发给朋友'),
     });
   },
@@ -1762,7 +1765,7 @@ Page({
   copySample() {
     wx.setClipboardData({
       data: sampleTask,
-      success: () => this.message('已复制虚构示例，粘贴到 Muse 私聊试卡'),
+      success: () => this.message('已复制虚构示例，粘贴到助手私聊试试'),
       fail: () => this.message('复制失败，请重试'),
     });
   },
@@ -1772,7 +1775,7 @@ Page({
       return this.message('请先保存时间并授权本场');
     wx.setClipboardData({
       data: task(api.origin, match.contest, me, daily),
-      success: () => this.message('已复制，请在自己的 Muse 私聊里粘贴'),
+      success: () => this.message('已复制，请粘贴到自己的助手私聊'),
       fail: () => this.message('复制失败，请重试'),
     });
   },
@@ -1789,7 +1792,7 @@ Page({
           ? '只让 Agent 看本场战报？'
           : '允许 Agent 代记和调时？',
       !on
-        ? '立即撤销本场权限。已在 Muse 创建的定时任务还需在 Muse 取消。'
+        ? '立即撤销本场权限。请在创建定时任务的助手里另行取消。'
         : readOnly
           ? '可以查看本场排名、历史和战报并回传投递结果。不能代记、改时间或写点评。'
           : '可以查看本场排名和战报、修改战报时间、写点评、代记你的成绩。数据来源还需单独授权。',

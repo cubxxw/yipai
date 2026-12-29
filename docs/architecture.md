@@ -66,8 +66,16 @@
 
 ## 个人 Agent 发现玩法与邀请
 
-[Everything 的初始化代码](https://github.com/modelcontextprotocol/servers/blob/main/src/everything/server/index.ts)把说明、工具与资源放在同一台 MCP 服务。一拍沿用这个结构，让不同宿主都能发现玩法。初始化只列可信的公开规则。好友昵称、邀请和游戏记录经授权后再读，避免玩家文字进入系统指令。[GitHub MCP Server](https://github.com/github/github-mcp-server#toolsets)按能力分组。一拍按连接身份开放工具，匿名连接不注册邀请工具。个人 Agent 连接提供 `discover`、`invite`、`desk` 和 `solve`，不为每个玩法增加一组工具。
+[Everything 的初始化代码](https://github.com/modelcontextprotocol/servers/blob/main/src/everything/server/index.ts)把说明、工具与资源放在同一台 MCP 服务。一拍沿用这个结构，让不同宿主都能发现玩法。初始化只列可信的公开规则。好友昵称、邀请和游戏记录经授权后再读，避免玩家文字进入系统指令。[GitHub MCP Server](https://github.com/github/github-mcp-server#toolsets)按能力分组。一拍按连接身份开放工具，匿名连接不注册邀请工具。个人 Agent 通过 `discover`、`invite`、`desk` 和 `solve` 完成不同玩法的邀请与答题。
 
 [玩法目录](../lib/play-guide.mjs)只含大厅支持的内置玩法。[邀请服务](../lib/agent-play.mjs)把既有的社交读取、逐人代邀和逐局答题分开。待确认邀请不写房间表。本人批准或直接授权通过后，复用 `parties.invoke`，建房、写入站内邀请和更新回执在一个事务内完成。重复调用以连接和请求编号查回执。客户端凭据由连接层处理，不经过模型。新旧端应一同更新。
 
 [客户端测试](../test/agent-play.test.mjs)覆盖权限、收件人视角、取消、重试和失效。编译大厅后运行 `node scripts/agent-play-check.mjs`，用两个独立的浏览器身份验证推荐页、拟邀、接受、换玩法和撤权。
+
+## 同一场比赛换助手
+
+以两位朋友出题、接题为例。[MCPorter](https://github.com/openclaw/mcporter) 能从命令行调用 MCP，适合已经有 MCP 的环境。[OpenClaw 技能](https://docs.openclaw.ai/tools/skills)可以告诉助手如何操作本机工具。一拍沿用客户端的凭据目录，允许短命令读写 JSON，省去常驻进程。[Open WebUI 的工具服务](https://docs.openwebui.com/features/tools/openapi-servers/)可以从 OpenAPI 导入操作。为此站点直接提供规范和请求入口，配对仍留给可信客户端。
+
+[工具定义](../lib/agent-tools.mjs)由本地命令、MCP 和 [OpenAPI](../lib/pa.mjs) 共用。按 [MCP 的结构化结果约定](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#structured-content)返回对象，兼容旧客户端的文本 JSON。模板和计划在文本结果中沿用数组，结构化结果分别用 `templates` 和 `plans` 包装。独立牌桌有自己的身份，仅沿用原有通道。
+
+[跨接口测试](../test/pa.test.mjs)让发起人用本机客户端拟邀，朋友通过 OpenAPI 收题，再用远端 MCP 重交相同答案。两端共用服务端的授权和回执。公开查询不读好友，降为只读后两端都不能代记。

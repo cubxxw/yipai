@@ -552,6 +552,9 @@ function cancelDecision() {
     box.invalid = true;
     appPage.decision = null;
     if (box.open) box.close('no');
+    // A new confirmation may be rendered in this same hashchange callback.
+    // Retire the old accessible title and controls before the next showModal.
+    box.remove();
   }
 }
 document.getElementById('desk-nav').addEventListener('click', (event) => {
