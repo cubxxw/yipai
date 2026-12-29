@@ -149,6 +149,7 @@ try {
   }
   await cold.evaluate(() => history.back());
   await cold.getByText('放弃昵称修改？').waitFor();
+  assert.equal(await cold.locator('dialog.decision').count(), 1);
   await cold.locator('dialog.decision button[value=yes]').click();
   await cold.waitForSelector('.friends');
   await cold.close();

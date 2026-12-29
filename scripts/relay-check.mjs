@@ -121,7 +121,7 @@ try {
   await tap('.line[data-id]');
   await tap('.relay-entry');
   await screen('sample');
-  await text('复制虚构示例，去 Muse 试卡').click();
+  await text('复制虚构示例给助手').click();
   const demo = await a.evaluate(() => window.sentTask);
   assert.match(demo, /虚构示例/);
   assert.match(demo, /不要链接、排程/);
@@ -141,7 +141,7 @@ try {
     true,
   );
   await text('授权只读战报').click();
-  await status('复制任务给 Muse');
+  await status('复制任务给助手');
   console.log('PASS pair, grant required, no unapproved standings or schedule');
   const sync = (readings = []) => call('sync', { ids: [id], readings });
   const sample = {
@@ -162,12 +162,15 @@ try {
     { id, kind: 'progress', enabled: true, atTime: '12:00' },
     true,
   );
-  await text('复制任务给 Muse').click();
+  await text('复制任务给助手').click();
   const prompt = await a.evaluate(() => window.sentTask);
   assert(
     prompt.includes(id) &&
       prompt.includes(limited.me) &&
       prompt.includes('本机联调') &&
+      prompt.includes('card.fallback') &&
+      prompt.includes('只读战报') &&
+      !prompt.includes('Muse') &&
       !prompt.includes(code) &&
       !prompt.includes(access),
   );
@@ -187,7 +190,12 @@ try {
     .getByText(/再走 15 分钟/)
     .first()
     .waitFor();
-  await a.locator('.heading').getByText('北京时间', { exact: true }).waitFor();
+  const zone = initial.clock.zone;
+  assert.ok(zone);
+  await a
+    .locator('.heading')
+    .getByText(zone === 'Asia/Shanghai' ? '北京时间' : zone, { exact: true })
+    .waitFor();
   for (const width of [320, 390]) {
     await a.setViewportSize({ width, height: 844 });
     const fields = await a

@@ -1,6 +1,6 @@
 ---
 name: yipai
-description: 为用户和朋友推荐游戏、探索新玩法、拟定或代发一拍站内邀请。个人 Agent 受托参加加一关、换机考，跟进周赛或每日赛，定期同步有来源的本人日总数，查看排名和胜负，按计划向用户的私人渠道交付战报。适用于已配对的 MCP 或一拍客户端。
+description: 为用户和朋友推荐一拍游戏，拟定或按授权发出站内邀请。个人 Agent 受托参加加一关、换机考，跟进周赛或每日赛，定期同步有来源的本人日总数，查看排名和胜负，按计划向用户的私人渠道交付战报。可通过 MCP、OpenAPI 或本机客户端调用，未配对也能看公开玩法。
 ---
 
 # 找玩法、约朋友与参加一拍比赛
@@ -14,6 +14,14 @@ description: 为用户和朋友推荐游戏、探索新玩法、拟定或代发�
 个人配对可用[一拍 MCP 客户端](https://yipai.roamorrow.com/yipai-mcp.tgz)。在本人许可的可信设备上解压，使用 Node.js 22.18 或更高版本。在解压后的 yipai-mcp 目录运行 `npm ci --omit=dev --ignore-scripts`。在支持 stdio 的宿主中以 `node` 为命令，参数为该目录下 `mcp.mjs` 的绝对路径，环境变量 `YIPAI_URL` 设为 `https://yipai.roamorrow.com`。自托管时改为对应根地址。旧版没有 `yipai_discover` 时，更新客户端并重启连接，沿用原来的凭据目录。可在客户端目录运行 `YIPAI_URL=https://yipai.roamorrow.com node mcp.mjs connect` 检查配对。
 
 在本人私聊中把返回的 `open` 完整链接单独放一行，不用 Markdown 包裹，保留井号后的部分。不可群发、截屏或让别人代点。浏览器会带入临时码，核对玩家后由本人确认。打不开或丢失片段时才用临时码手动输入。发起或加入时也能同时填码。调用 `yipai_arena` 核实。不要在聊天里索要密钥。没有获准跟踪的比赛时，请用户到该场「定时战报」授权。只有头像和昵称无法辨认玩家身份。
+
+## 按当前助手的能力接入
+
+先看宿主实际列出的工具。有的宿主会加服务名前缀，用工具列表里的全名。下文路径都相对于本人的一拍站点，官网为 https://yipai.roamorrow.com 。
+
+- 支持 OpenAPI 3.1 时，读取 `/api/pa/openapi.json`。先用 `yipai_games` 查公开玩法。个人工具只用宿主保管的已配对凭据，不能用聊天或网址传密钥。
+- 已获准在本机运行客户端时，用 `node mcp.mjs tools` 查参数。执行 `node mcp.mjs call yipai_discover`，通过标准输入传 `{"style":"agents","players":2}`。其他工具同理，无参数传 `{}`。不要把用户文字拼成命令。退出码非零时先读标准错误，核对执行结果再重试。
+- 只能浏览网页时，读 `/api/pa/games?players=2&style=agents`。没有接口或无法联网时，把大厅链接交给本人。可以拟邀请语，不能声称已发送、已配对或已开启定时任务。
 
 ## 今天玩什么
 

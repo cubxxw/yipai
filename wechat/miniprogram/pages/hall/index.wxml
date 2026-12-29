@@ -218,7 +218,7 @@
           </block>
           <view class="flex center invite-actions">
             <button class="text with-icon" bindtap="copy"><view aria-hidden="true" class="icon {{copied==='invite'?'copy-done':'copy-link'}}"/>{{copied==='invite'?'已复制':'复制链接'}}</button>
-            <button wx:if="{{turn.solo&&web}}" class="text with-icon" bindtap="copyMuse"><view aria-hidden="true" class="icon {{copied==='muse'?'copy-done':'muse-note'}}"/>{{copied==='muse'?'已复制邀请语':'复制给 Muse'}}</button>
+            <button wx:if="{{turn.solo&&web}}" class="text with-icon" bindtap="copyForAssistant"><view aria-hidden="true" class="icon {{copied==='assistant'?'copy-done':'muse-note'}}"/>{{copied==='assistant'?'已复制邀请语':'复制给助手'}}</button>
             <button class="text" bindtap="nav" data-to="games">换游戏</button>
           </view>
         </block>
@@ -613,7 +613,7 @@
       <button class="text" bindtap="account">登录与同步</button>
     </view>
     <view class="h1">{{agent?agent.name+' · 已连接':'让 Agent 帮你约一局'}}</view>
-    <view class="muted">{{agent?'在这里管理好友与邀请。答题和跟赛在对应对局中授权。':'问它今天玩什么，或让它帮你拟邀请。'}}</view>
+    <view class="muted">{{agent?'在这里管理好友与邀请。答题和跟赛在对应对局中授权。':'不用连接也能问玩法。想约朋友或跟赛，再授权给自己的助手。'}}</view>
     <block wx:if="{{!agent}}">
       <block wx:if="{{pinHint||enteringCode||!web}}">
         <view wx:if="{{pinHint}}" class="handshake">已带入临时码 · 仅确认自己刚申请的连接</view>
@@ -626,7 +626,7 @@
       <block wx:else>
         <view class="agent-idea">
           <view class="name">{{copied==='skill'?'已复制，粘贴到助手私聊':'把接入指令发给你的 Agent'}}</view>
-          <view class="muted">打开它返回的链接，核对昵称和临时码，再确认连接。好友和代邀权限默认关闭。</view>
+          <view class="muted">能读网页的助手可以先推荐游戏。要连接时，核对昵称和临时码再确认。好友和代邀权限默认关闭。</view>
         </view>
         <button class="primary send" bindtap="copy" data-kind="skill">{{copied==='skill'?'再次复制':'复制接入指令'}}</button>
         <button class="line" bindtap="enterCode">已有连接码<view class="chevron"/></button>
@@ -710,8 +710,8 @@
         </view>
         <view class="sub">本机时间 · 投递回执不代表已读。</view>
         <block wx:if="{{daily.relay.active&&!editingPlan}}">
-          <button class="primary send" hover-class="pressed" bindtap="copyTask">复制任务给 Muse</button>
-          <view class="sub">{{daily.localOnly?'本机联调仅限本机 Agent，云端无法访问。':'只发到自己的私聊，等 Muse 确认下次执行时间。'}}</view>
+          <button class="primary send" hover-class="pressed" bindtap="copyTask">复制任务给助手</button>
+          <view class="sub">{{daily.localOnly?'本机联调仅限本机 Agent，云端无法访问。':'只发给自己的助手，等它确认下次执行时间。'}}</view>
         </block>
         <view class="access-row">
           <button class="text" bindtap="track" data-scope="{{daily.readOnly?'full':'read'}}">{{daily.readOnly?'允许代记与调时':'改为只读'}}</button>
@@ -719,10 +719,10 @@
         </view>
       </block>
       <block wx:else>
-        <view class="name">{{agent?agent.name+' · 已连接':'让 Muse 私信我'}}</view>
+        <view class="name">{{agent?agent.name+' · 已连接':'让助手私发战报'}}</view>
         <view class="sub">{{agent?'先只读本场排名和战报，代记成绩需另行开启。':'先连接个人 Agent，再单独授权本场。'}}站内出报和私聊推送需要分别设置。</view>
         <button class="glass send" hover-class="pressed" data-scope="read" bindtap="track">{{agent?'授权只读战报':'连接个人 Agent'}}</button>
-        <button class="sample-link" hover-class="pressed" bindtap="copySample">复制虚构示例，去 Muse 试卡</button>
+        <button class="sample-link" hover-class="pressed" bindtap="copySample">复制虚构示例给助手</button>
       </block>
     </view>
   </block>

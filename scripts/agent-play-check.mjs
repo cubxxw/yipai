@@ -22,7 +22,7 @@ const clients = [],
   errors = [];
 const click = (p, text) => p.getByText(text, { exact: true }).first().click();
 const wait = (p, selector) => p.locator(selector).first().waitFor();
-async function snap(p, name) {
+async function snap(p, name, fullPage = true) {
   assert(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     name,
@@ -31,7 +31,7 @@ async function snap(p, name) {
   await p.screenshot({
     path: join(out, name + '.png'),
     animations: 'disabled',
-    fullPage: true,
+    fullPage,
   });
 }
 async function setup(name, width) {
@@ -80,6 +80,38 @@ async function setup(name, width) {
   return { p, me, hall, call };
 }
 try {
+  // A chat assistant can read the public game list before any tool is installed.
+  const visitor = await browser.newPage({
+    viewport: { width: 320, height: 660 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  await visitor.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value) => {
+          window.handoff = value;
+        },
+      },
+    });
+  });
+  await visitor.goto(base + '#connect');
+  await click(visitor, '复制接入指令');
+  await wait(visitor, '.agent-idea');
+  await visitor.getByText('再次复制', { exact: true }).waitFor();
+  const handoff = await visitor.evaluate(() => window.handoff);
+  assert(!/#connect=|#invite=|Bearer |#join=/.test(handoff));
+  const catalogUrl = handoff
+    .split('\n')
+    .find((s) => s.startsWith(origin + '/api/pa/games?'));
+  assert(catalogUrl);
+  const catalog = await (await visitor.request.get(catalogUrl)).json();
+  assert.equal(catalog.mode, 'public');
+  assert.equal(catalog.games.length, 10);
+  assert(!catalog.friends);
+  await visitor.locator('output').waitFor({ state: 'hidden' });
+  await snap(visitor, '00-connect');
+  await visitor.close();
   const a = await setup('小北', 390),
     b = await setup('阿澄', 320);
   await a.hall({ op: 'friend', code: b.me.code });
@@ -123,7 +155,22 @@ try {
   await wait(a.p, '.plan-box');
   await snap(a.p, '02-approval');
   await a.p.setViewportSize({ width: 320, height: 730 });
-  await snap(a.p, '03-small');
+  const actions = a.p.locator('.plan-box .plan-actions');
+  assert.equal(await actions.count(), 1);
+  await actions.waitFor({ state: 'visible' });
+  assert(
+    await actions.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return (
+        r.top >= 0 &&
+        r.bottom <= innerHeight &&
+        r.right <= innerWidth &&
+        r.left >= 0
+      );
+    }),
+    'Both invitation choices should fit on the narrow screen without scrolling',
+  );
+  await snap(a.p, '03-small', false);
   await click(a.p, '确认邀请');
   await wait(a.p, '.pair-pick');
   const inbox = (await b.call('discover')).inbox[0];
