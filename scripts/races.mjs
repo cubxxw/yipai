@@ -167,8 +167,16 @@ try {
   await a.locator('main a[href^="#/race/"]').first().click();
   await act(a, 'race-plan');
   await a.locator('#progressAt').fill('18:25');
+  let locked = false;
+  await a.route('**/api/race/plans', async (route) => {
+    locked =
+      (await a.locator('#progressAt').isDisabled()) &&
+      (await a.locator('#progressOn').isDisabled());
+    await route.continue();
+  });
   await act(a, 'race-save');
   await a.getByText('战报时间已保存', { exact: true }).waitFor();
+  assert(locked, 'the schedule must be locked until the write finishes');
   await a.getByText(/18:25 今日进度/).waitFor();
   await a
     .locator('a[href="#/reports"]')

@@ -1015,8 +1015,14 @@ export async function raceAction(
         enabled: $('#' + p.kind + 'On').checked,
         atTime: $('#' + p.kind + 'At').value,
       }));
-      await update('plans', { plans });
-      return toast('战报时间已保存');
+      const inputs = document.querySelectorAll('.plan input');
+      for (const input of inputs) input.disabled = true;
+      try {
+        await update('plans', { plans });
+        return toast('战报时间已保存');
+      } finally {
+        for (const input of inputs) input.disabled = false;
+      }
     }
     case 'task':
       return copy(

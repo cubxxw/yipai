@@ -267,6 +267,13 @@ try {
   await later.getByText('忽略', { exact: true }).click();
   await later.waitFor({ state: 'detached' });
   assert.equal(await notices.count(), 1);
+  const reinvite = await p.request.post(origin + '/api/hall', {
+    headers: { origin },
+    data: { op: 'invite', id: extra.id, friends: [peer.me.id] },
+  });
+  assert(reinvite.ok());
+  await later.getByText('加入房间', { exact: true }).click();
+  await b.locator('.timing').waitFor();
   assert(
     (
       await p.request.post(origin + '/api/hall', {

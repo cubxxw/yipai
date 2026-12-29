@@ -898,6 +898,7 @@ Page({
     return this.home();
   },
   field(e) {
+    if (this.data.screen === 'alerts' && this.data.busy) return;
     this.fields[e.currentTarget.dataset.field] = e.detail.value.trim();
     this.dirty = true;
     if (this.data.fieldError) this.setData({ fieldError: '' });
@@ -1346,6 +1347,8 @@ Page({
     return api
       .call({ op: 'decline', id })
       .then(() => {
+        // A new invitation to the same room can match the last server snapshot.
+        this.sig = '';
         const invites = (this.data.invites || []).filter(
           (item) => item.id !== id,
         );
@@ -1717,6 +1720,7 @@ Page({
     this.setData({ showLatest: !this.data.showLatest });
   },
   selectTime(e) {
+    if (this.data.busy) return;
     const { daily } = this.data;
     const kind = e.currentTarget.dataset.kind;
     const plans = daily.relay.plans.map((p) =>
@@ -1730,6 +1734,7 @@ Page({
     });
   },
   togglePlan(e) {
+    if (this.data.busy) return;
     const kind = e.currentTarget.dataset.kind;
     const daily = this.data.daily;
     this.requestId++;

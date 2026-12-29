@@ -689,15 +689,15 @@
     <view class="heading">站内战报<text class="sub">{{daily.zone==='Asia/Shanghai'?'北京时间':daily.zone}}</text></view>
     <view class="list-panel plan-rows">
       <view class="line" wx:for="{{daily.relay.plans}}" wx:key="kind">
-        <button class="grow flex plan-toggle" aria-label="{{item.label}}" aria-pressed="{{item.enabled?'true':'false'}}" data-kind="{{item.kind}}" bindtap="togglePlan">
+        <button class="grow flex plan-toggle" disabled="{{busy}}" aria-label="{{item.label}}" aria-pressed="{{item.enabled?'true':'false'}}" data-kind="{{item.kind}}" bindtap="togglePlan">
           <view class="switch {{item.enabled?'on':''}}"><view/></view>{{item.label}}
         </button>
-        <picker wx:if="{{item.enabled&&!web}}" mode="time" value="{{item.atTime}}" data-kind="{{item.kind}}" bindchange="selectTime"><view class="clock-choice">{{item.atTime}}</view></picker>
-        <input wx:elif="{{item.enabled}}" aria-label="{{item.label}}时间" data-field="{{item.kind}}At" value="{{item.atTime}}" bindinput="field" maxlength="5"/>
+        <picker wx:if="{{item.enabled&&!web}}" mode="time" value="{{item.atTime}}" disabled="{{busy}}" data-kind="{{item.kind}}" bindchange="selectTime"><view class="clock-choice">{{item.atTime}}</view></picker>
+        <input wx:elif="{{item.enabled}}" aria-label="{{item.label}}时间" disabled="{{busy}}" data-field="{{item.kind}}At" value="{{item.atTime}}" bindinput="field" maxlength="5"/>
         <text class="sub" wx:else>已关闭</text>
       </view>
     </view>
-    <button wx:if="{{editingPlan}}" class="primary send" hover-class="pressed" bindtap="savePlans">保存战报时间</button>
+    <button wx:if="{{editingPlan}}" class="primary send" disabled="{{busy}}" hover-class="pressed" bindtap="savePlans">保存战报时间</button>
     <view wx:else class="sub next">{{daily.relay.summary}}{{daily.week.state==='playing'?' · 周报按赛制结算':''}}</view>
     <view class="heading">私聊提醒<text class="sub">{{daily.relay.status}}</text></view>
     <view class="relay-panel">
