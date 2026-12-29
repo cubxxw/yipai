@@ -867,9 +867,10 @@ async function navigate() {
   pendingSequel = null;
   const epoch = ++serial,
     old = route;
-  if (!['r', 'g', 'studio', 'create', 'edit'].includes(old))
-    returnTo = (old || '') + (arg ? '/' + arg : '');
   const [u, v, w] = location.hash.slice(2).split('/');
+  const sameRace = old === 'race' && u === old && v === arg;
+  if (!sameRace && !['r', 'g', 'studio', 'create', 'edit'].includes(old))
+    returnTo = (old || '') + (arg ? '/' + arg : '');
   route = u || '';
   replyTo = '';
   opponent = null;
@@ -1493,7 +1494,7 @@ async function act(a, x, btn) {
           ' · v' +
           g.version +
           '</p>' +
-          '<p>单人及好友挑战共 ' +
+          '<p>所有版本的单人及好友挑战累计 ' +
           (state.hot[x] || 0) +
           ' 局。</p>' +
           (document.querySelector('meta[name=yipai-hall]')

@@ -165,6 +165,10 @@ try {
   await a.locator('main a[href="/mini.html#profile"]').waitFor();
   assert(!(await a.locator('main').innerText()).includes('Asia/Shanghai'));
   await a.locator('main a[href^="#/race/"]').first().click();
+  await act(a, 'race-plan');
+  await a.locator('#progressAt').fill('18:25');
+  await act(a, 'race-save');
+  await a.getByText(/18:25 今日进度/).waitFor();
   await a
     .locator('a[href="#/reports"]')
     .filter({ hasText: '我的战报' })

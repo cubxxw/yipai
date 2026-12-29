@@ -271,6 +271,7 @@ try {
   await b.goto(base + '/#/mine/works');
   await press(b, 'manage:' + live.id);
   await b.getByText('今晚的流星 · v2').waitFor();
+  await b.getByText(/所有版本的单人及好友挑战累计/).waitFor();
   await press(b, 'hide:' + live.id);
   await b.getByText('确认下架').waitFor();
   await b.keyboard.press('Escape');
