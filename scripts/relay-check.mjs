@@ -295,6 +295,8 @@ try {
   const draft = await call('draft', { definition });
   assert.equal(draft.open, url + '/#/edit/' + draft.id);
   await a.goto(draft.open);
+  await status('试玩草稿');
+  await text('自己改规则').click();
   await status('编辑玩法');
   assert.equal(await a.locator('#title').inputValue(), definition.title);
   await b.goto(draft.open);

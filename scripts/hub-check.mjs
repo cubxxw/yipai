@@ -204,6 +204,8 @@ try {
   assert(closed.ok());
   await p.getByText('第一局，和谁玩？').waitFor();
   assert.equal(await p.locator('.breakdown,.round-log').count(), 0);
+  await b.waitForSelector('.home');
+  assert.equal(await b.locator('.duel').count(), 0);
   console.log('PASS history revalidated on remote room closure');
   const d = await player(390, 844);
   const pending = await d.request.post(origin + '/api/agent/v1/connect', {

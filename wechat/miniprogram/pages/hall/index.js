@@ -352,7 +352,7 @@ Page({
       room &&
       ['room', 'members', 'history', 'invite', 'alerts'].includes(screen)
     )
-      return { op: 'room', id: room.id };
+      return { op: 'room', id: room.id, watch: true };
     return { op: 'home' };
   },
   reload() {
@@ -388,6 +388,11 @@ Page({
         this.backTo = [];
       }
       const stay = screen === 'alerts' && (db.race || db.room)?.daily?.joined;
+      const roomGone = b.op === 'room' && b.watch && !db.room;
+      if (roomGone) {
+        this.backTo = [];
+        this.failed = null;
+      }
       if (db.contact) this.contactCard = b.card;
       if (screen === 'register' && (!db.guest || !this.data.accountEnabled))
         screen = 'profile';
@@ -496,6 +501,7 @@ Page({
       if (payload.canInvite || target === 'card')
         wx.showShareMenu({ menus: ['shareAppMessage'] });
       else wx.hideShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
+      if (roomGone) this.message('房间已关闭或你已退出');
     } catch (e) {
       if (id !== this.requestId) return;
       if (b.op === 'records' && this.data.screen === 'records') {

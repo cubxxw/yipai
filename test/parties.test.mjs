@@ -238,8 +238,12 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     assert.equal((await c(records)).records.total, 3);
     await c({ op: 'leave', id });
     await c(read, 403);
+    assert.equal((await c({ ...read, watch: true })).room, null);
+    assert.equal((await b({ ...read, watch: true })).room.id, id);
     assert.equal((await c(records)).records.total, 0);
     await a({ op: 'leave', id });
+    await b(read, 404);
+    assert.equal((await b({ ...read, watch: true })).room, null);
     assert.equal((await b(records)).records.total, 0);
     assert.equal((await b({ op: 'home' })).rooms.length, 0);
     await b({ op: 'friend', id: aa.me.id, remove: true });
