@@ -153,7 +153,14 @@ try {
     ['b', '爬山'],
   ])
     await a.fill('[data-field="' + f + '"]', t);
+  const nextRequest = a.waitForRequest(
+    (r) =>
+      r.url().endsWith('/api/hall') &&
+      r.method() === 'POST' &&
+      r.postDataJSON()?.op === 'next',
+  );
   await tap(a, '.custom .primary');
+  assert.equal((await nextRequest).postDataJSON().replay, true);
   await tap(a, '.option');
   await wait(b, '.option');
   await snap(b, 'question');

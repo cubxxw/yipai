@@ -1639,9 +1639,18 @@ if (document.querySelector('meta[name=yipai-hall]')) {
             ? JSON.stringify([invite.id, invite.title, invite.owner.name])
             : '';
           target.hidden = !invite;
-          const preserve =
-            !!(editing && ['edit', 'create', 'studio'].includes(route)) ||
-            ['r', 'g', 'race'].includes(route);
+          const preserve = [
+            'r',
+            'g',
+            'race',
+            'entry',
+            'friends',
+            'f',
+            'connect',
+            'create',
+            'studio',
+            'edit',
+          ].includes(route);
           if (!invite) target.replaceChildren();
           else {
             const info =

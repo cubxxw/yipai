@@ -648,6 +648,16 @@ Page({
       }
       // A changed round needs a new decision. Never carry a pick or edited
       // nickname into a refreshed invitation without another tap.
+      if (
+        b.op === 'next' &&
+        b.replay &&
+        e.status === 409 &&
+        this.data.room?.id === b.id
+      ) {
+        this.setData({ busy: false });
+        this.message(e.message);
+        return this.load({ op: 'room', id: b.id });
+      }
       if (b.op === 'join-number' && e.status === 409) {
         this.setData({ busy: false, picking: null });
         this.message(e.message);
@@ -907,6 +917,8 @@ Page({
         op: room ? 'next' : 'create',
         id: room?.id,
         seq: room?.seq,
+        // Another player can reopen a finished timer before this tap arrives.
+        replay: !!room?.sealed,
         stamp: stamp(),
         ...data,
       });
