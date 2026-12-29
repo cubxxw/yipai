@@ -124,6 +124,13 @@ try {
   console.log(
     'PASS switching connection links cancels stale consent, Escape and explicit confirmation',
   );
+  await cold.setViewportSize({ width: 1280, height: 800 });
+  await cold.goto(hall + '#profile');
+  await cold.fill('.profile [data-field=name]', '先不保存');
+  await cold.locator('#desk-nav a[href$="#friends"]').click();
+  await cold.getByText('离开当前页面？').waitFor();
+  await cold.keyboard.press('Escape');
+  assert.equal(await cold.inputValue('.profile [data-field=name]'), '先不保存');
   await cold.close();
   await check(p, 'home', 'small');
   await click(p, '[data-to=search]');

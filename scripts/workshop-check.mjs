@@ -27,6 +27,18 @@ async function check(p, name) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
+    if (name === 'creator') {
+      const layout = await p.evaluate(() => ({
+        form: document.querySelector('.form').getBoundingClientRect().bottom,
+        top: document.querySelector('.foot').getBoundingClientRect().top,
+        end: document.querySelector('[data-a=publish]').getBoundingClientRect()
+          .bottom,
+      }));
+      assert.ok(
+        layout.form <= layout.top && (width < 1280 || layout.end <= 840),
+        JSON.stringify(layout),
+      );
+    }
     if (shots) {
       mkdirSync(shots, { recursive: true });
       await p.screenshot({
@@ -81,7 +93,6 @@ try {
   assert.equal(new URL(playing.url()).hash, '#room=' + room.id);
   await playing.close();
   await hall(other, { op: 'leave', id: room.id });
-  await other.close();
   assert.equal(await a.inputValue('#title'), '流星经过两秒半');
   await a.bringToFront();
   await press(a, 'save');
@@ -112,6 +123,27 @@ try {
   assert.equal(live.version, 1);
   assert.equal(data.mine.find((g) => !g.published).draft.title, '另一个版本');
   await check(b, 'works');
+  const draftId = data.mine.find((g) => !g.published).id;
+  await a.goto(base + '/#/edit/' + draftId);
+  await a.fill('#title', '保留我写的版本');
+  await press(b, 'discard:' + draftId);
+  await press(b, 'erase:' + draftId);
+  await b
+    .locator('[data-a="discard:' + draftId + '"]')
+    .waitFor({ state: 'detached' });
+  await press(a, 'save');
+  await a.getByText('原草稿已删除', { exact: true }).waitFor();
+  await press(a, 'save-copy');
+  await a.locator('.my-work [data-a^="discard:"]').waitFor();
+  const copies = (await (await context.request.get(base + '/api/boot')).json())
+    .mine;
+  assert.equal(copies.length, 2);
+  assert.ok(
+    copies.some(
+      (g) =>
+        !g.published && g.id !== draftId && g.draft.title === '保留我写的版本',
+    ),
+  );
   await a.goto(base + '/mini.html');
   await a.waitForSelector('.flow-deck .game');
   for (const width of [320, 390, 1280]) {
@@ -135,9 +167,56 @@ try {
   await b.bringToFront();
   await press(b, 'manage:' + live.id);
   await b.getByText('今晚的流星 · v1').waitFor();
+  await b.keyboard.press('Escape');
+  const round = async (version) => {
+    const { room } = await hall(context, {
+      op: 'create',
+      game: live.id,
+      version,
+      stamp: crypto.randomUUID(),
+    });
+    await hall(other, { op: 'enter', code: room.code });
+    const play = { op: 'play', id: room.id, seq: 1 };
+    await hall(context, { ...play, value: 2510 });
+    await hall(other, { ...play, value: 2660 });
+  };
+  await round(1);
+  await b.goto(base + '/' + edit);
+  await b.fill('#seconds', '2.7');
+  await press(b, 'publish');
+  await b.locator('.tile').first().waitFor();
+  await round(2);
+  await a.setViewportSize({ width: 390, height: 844 });
+  await a.goto(base + '/mini.html#records');
+  await a.getByText(/按玩法看胜负/).click();
+  assert.equal(await a.locator('.variant-score').count(), 2);
+  await a
+    .locator('.round-log .line')
+    .filter({ hasText: '今晚的流星 · v1' })
+    .click();
+  await a.getByText(/本局仍按旧版计分/).waitFor();
+  if (shots)
+    await a.screenshot({
+      path: join(shots, 'extra-versions.png'),
+      fullPage: true,
+      mask: [a.locator('.self-code,.code,.pass-qr')],
+    });
+  await a.getByText('查看新版', { exact: true }).click();
+  await a.locator('.suggestion [data-version="2"]').waitFor();
+  await a.locator('.back').click();
+  await a.waitForSelector('.round-log');
+  await b.goto(base + '/#/mine/works');
+  await press(b, 'manage:' + live.id);
+  await b.getByText('今晚的流星 · v2').waitFor();
   await press(b, 'hide:' + live.id);
   await b.getByText(/已下架/).waitFor();
   assert.equal(await b.locator('.my-work [data-a^="discard:"]').count(), 2);
+  await a.reload();
+  await a.locator('.round-log .line').first().click();
+  await a.getByText('玩法已下架，保留本局成绩。').waitFor();
+  const oldGames = (await hall(context, { op: 'records' })).records.entries;
+  assert.ok(oldGames.every((g) => !g.rematch && !g.update));
+  await other.close();
   assert.deepEqual(errors, []);
   console.log(
     'PASS two editors, protected public revision, private copy and unpublish at three widths',

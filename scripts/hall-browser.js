@@ -26,6 +26,8 @@ function confirmChoice({ title, content, success }) {
     '断开 Agent？': '断开',
     '退出本设备？': '退出',
     请先保存找回码: '生成找回码',
+    '另开一间房？': '另开房间',
+    '离开当前页面？': '离开',
     '先回大厅？': '回大厅',
     '停止本次计时？': '停止计时',
     '关闭好友与对局授权？': '关闭授权',
@@ -466,7 +468,11 @@ window.Page = (page) => {
     } else if (!hub && desk.childElementCount) desk.replaceChildren();
     if (hub)
       for (const a of desk.querySelectorAll('nav a')) {
-        if (a.hash === location.hash) a.setAttribute('aria-current', 'page');
+        const section =
+          { agent: 'connect', account: 'profile', records: 'profile' }[
+            page.data.screen
+          ] || page.data.screen;
+        if (a.hash === '#' + section) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');
       }
     const title = outlineHall();
@@ -543,6 +549,22 @@ function cancelDecision() {
     if (box.open) box.close('no');
   }
 }
+document.getElementById('desk-nav').addEventListener('click', (event) => {
+  const link = event.target.closest('a');
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return;
+  const { busy, accountState } = appPage.data;
+  const backup =
+    accountState?.mode === 'backup' && appPage.data.screen === 'account';
+  if (busy || link.href === location.href) return event.preventDefault();
+  if (!appPage.dirty && !backup) return;
+  event.preventDefault();
+  appPage.confirm(
+    '离开当前页面？',
+    backup ? '找回码只显示这一次，请先确认已保存。' : '还没保存的修改会丢失。',
+    () => location.assign(link.href),
+  );
+});
 window.addEventListener('pagehide', cancelDecision);
 window.addEventListener('hashchange', () => {
   cancelDecision();

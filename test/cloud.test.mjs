@@ -333,7 +333,18 @@ test('a pre-upgrade player keeps their records and can retire the original brows
       check.prepare('SELECT 1 FROM player_sessions WHERE digest=?').get(digest),
     );
     check.close();
-    await a('account', { op: 'backup', player: 'original' }, 200, headers);
+    const step = (op, extra = {}, status = 200) =>
+      a('account', { op, player: 'original', ...extra }, status, headers);
+    const first = await step('backup');
+    assert.ok((await step('devices')).pendingBackup);
+    await step('logout', {}, 400);
+    const second = await step('backup');
+    await step('saved-backup', { receipt: first.receipt }, 409);
+    await step('logout', {}, 400);
+    for (let i = 0; i < 2; i++) {
+      const result = await step('saved-backup', { receipt: second.receipt });
+      assert.ok(result.backedUp && !result.pendingBackup);
+    }
     await a('account', { op: 'logout', player: 'original' }, 200, headers);
     const visitor = await a('hall', undefined, 200, headers);
     assert.ok(visitor.sessionExpired && visitor.me.id !== 'original');

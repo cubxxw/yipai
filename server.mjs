@@ -444,6 +444,8 @@ export function platform({
       }
       case 'save': {
         const old = id ? dbGame(id) : null;
+        if (id && !old && Number.isSafeInteger(b.expectedModified))
+          ok(false, '原草稿已删除', 409);
         ok(!id || old?.owner === uid, '只能编辑自己的作品', 403);
         ok(
           !old ||

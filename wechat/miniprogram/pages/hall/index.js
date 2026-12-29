@@ -283,6 +283,19 @@ Page({
     const { key } = e.currentTarget.dataset;
     this.setData({ expanded: this.data.expanded === key ? '' : key });
   },
+  updatedGame(e) {
+    const entry = this.data.records?.entries.find(
+      (r) => r.key === e.currentTarget.dataset.key,
+    );
+    if (!entry?.update) return;
+    const suggested = [...this.data.quick, ...this.data.duos].find(
+      (game) =>
+        game.id === entry.update.id && game.version === entry.update.version,
+    );
+    if (!suggested) return this.message('玩法已更新，请重新查看');
+    this.setData({ suggested });
+    return this.open('suggestion');
+  },
   replayRecord(e) {
     const entry = this.data.records?.entries.find(
       (r) => r.key === e.currentTarget.dataset.key,
@@ -660,13 +673,18 @@ Page({
       }
       // A changed round needs a new decision. Never carry a pick or edited
       // nickname into a refreshed invitation without another tap.
-      if (
-        b.op === 'next' &&
-        b.replay &&
-        e.status === 409 &&
-        this.data.room?.id === b.id
-      ) {
+      if (b.op === 'next' && e.status === 409 && this.data.room?.id === b.id) {
         this.setData({ busy: false });
+        if (['custom', 'twist', 'metric'].includes(this.data.screen)) {
+          return this.confirm(
+            '另开一间房？',
+            '原房间已变化。另开会保留这次的内容，朋友需要重新加入。取消可继续编辑。',
+            () => {
+              const { id, seq, replay, ...draft } = b;
+              this.load({ ...draft, op: 'create', stamp: stamp() });
+            },
+          );
+        }
         this.message(e.message);
         return this.load({ op: 'room', id: b.id });
       }
@@ -832,6 +850,10 @@ Page({
       return this.load(target, 'alerts').then(() => {
         if (this.data.screen === 'alerts') this.backTo = [target.op];
       });
+    }
+    if (prev === 'records') {
+      this.setData({ records: null, expanded: '' });
+      return this.load({ op: 'records' }, 'records');
     }
     if (prev && prev !== 'room') {
       if (prev === 'preview' || prev === 'contact')

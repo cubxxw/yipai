@@ -190,13 +190,19 @@ try {
   assert.equal(
     (await (await c.request.get(new URL('/api/hall', base).href)).json())
       .needsBackup,
-    false,
+    true,
   );
   assert(
     (await c.locator('.backup-value').textContent()) !== backup,
     'recovery code must rotate',
   );
   await action(c, 'devices');
+  await c.locator('[data-action=backup]').waitFor();
+  assert.equal(
+    (await (await c.request.get(new URL('/api/hall', base).href)).json())
+      .needsBackup,
+    false,
+  );
   await c.locator('.back').click();
   await c.getByText('回到房间').waitFor();
   await a.getByText('开房间', { exact: true }).waitFor();

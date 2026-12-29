@@ -139,10 +139,8 @@ const accountPage = {
           },
         );
       case 'devices':
-        if (state?.mode === 'backup' && this.backTo.at(-1) === 'welcome') {
-          this.setData({ recoverySaved: true, accountState: null });
-          return this.exitAccount();
-        }
+        if (state?.mode === 'backup')
+          return run('saved-backup', { receipt: state.receipt });
         return run('devices');
       case 'copyBackup':
         return wx.setClipboardData({
@@ -199,6 +197,14 @@ const accountPage = {
       this.fields = {};
       this.dirty = false;
       this.setData({ busy: false });
+      if (op === 'saved-backup' && this.backTo.at(-1) === 'welcome') {
+        this.setData({
+          recoverySaved: true,
+          needsBackup: false,
+          accountState: null,
+        });
+        return this.exitAccount();
+      }
       if (op === 'cancel')
         return this.backTo.at(-1) === 'register'
           ? this.exitAccount()
@@ -231,7 +237,7 @@ const accountPage = {
       if (op === 'request') r.code = r.code.slice(0, 4) + ' ' + r.code.slice(4);
       this.setData({
         ...(op === 'backup'
-          ? { recoverySaved: false, justRecovered: false, needsBackup: false }
+          ? { recoverySaved: false, justRecovered: false, needsBackup: true }
           : {}),
         ...(r.devices && r.backedUp ? { needsBackup: false } : {}),
         accountState: { mode: r.devices ? 'devices' : op, ...r },

@@ -1608,9 +1608,12 @@ async function act(a, x, btn) {
       } catch (error) {
         if (ep !== serial) return;
         if (error.status !== 409 || !editing.id) throw error;
+        const missing = error.message === '原草稿已删除';
         return panel(
-          '这份作品已有修改',
-          '<p>原作品保留了最新内容。这次的修改可以另存为一份私人草稿。</p>' +
+          missing ? '原草稿已删除' : '这份作品已有修改',
+          '<p>' +
+            (missing ? '当前内容还在。' : '原作品保留了最新内容。') +
+            '这次的修改可以另存为一份私人草稿。</p>' +
             row(
               b('close', '继续编辑', 'soft') +
                 b('save-copy', '另存草稿', 'primary'),

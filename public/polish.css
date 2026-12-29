@@ -550,11 +550,15 @@ body:has(.hall-links) dialog .row:has([data-a=save-copy]) {justify-content:flex-
 body:has(.hall-links) .workshop .entry:hover {background:transparent}
 body:has(.hall-links) .workshop .entry .minor:hover {color:var(--y)}
 
-/* Never cover form fields when there is a physical keyboard or a short viewport. */
+/* Keep the controls in normal flow, even when the keyboard gains focus. */
 body:has(.hall-links) .studio .form {padding-bottom:20px}
-body:has(.hall-links) .studio:focus-within .foot {position:static}
-@media (min-width:760px), (max-height:700px) {
- body:has(.hall-links) .studio .foot {position:static;border-radius:18px}
+body:has(.hall-links) .studio .foot {position:static;border-radius:18px}
+@media (min-width:920px) {
+ body:has(.hall-links) .studio .form:has(>.poster) {position:relative;padding-left:calc(32% + 28px);gap:15px;min-height:318px}
+ body:has(.hall-links) .studio .form>.poster {position:absolute;top:0;left:0;width:32%;height:calc(100% - 20px);max-height:346px;min-height:286px;justify-content:flex-end;padding:22px;overflow-wrap:anywhere}
+ body:has(.hall-links) .studio .form>.poster:after {background:linear-gradient(0deg,#030c21 0%,#030c21ce 28%,transparent 80%)}
+ body:has(.hall-links) .studio .form>.poster p {line-height:1.5}
+ body:has(.hall-links) .studio .foot {margin:4px 0 0;padding:16px 0;background:none;backdrop-filter:none;border-radius:0}
 }
 @media (min-width:920px) {
  #app .top.wrap:has(.hall-links) {width:min(90%,1104px);max-width:1104px;height:80px;margin:0 auto;padding:0}

@@ -442,7 +442,7 @@
     <view class="round-log" wx:for="{{records.entries}}" wx:key="key">
       <button class="line" data-key="{{item.key}}" bindtap="expandRecord" aria-expanded="{{expanded===item.key?'true':'false'}}">
         <image class="log-thumb" src="/art/{{item.image}}.webp" mode="aspectFill"/>
-        <view class="grow"><view class="name">{{item.title}}</view><view class="sub peer-names">第 {{item.seq}} 局 · {{item.peers}}</view></view>
+        <view class="grow"><view class="name">{{item.title}}{{item.edition?' · v'+item.edition:''}}</view><view class="sub peer-names">第 {{item.seq}} 局 · {{item.peers}}</view></view>
         <view class="outcome">{{item.result}}<view class="sub" wx:if="{{item.date}}">{{item.date}}</view></view>
         <view class="chevron"/>
       </button>
@@ -450,8 +450,10 @@
         <view class="line" wx:for="{{item.players}}" wx:for-item="player" wx:key="index">
           <view class="grow {{player.me?'gold':''}}">{{player.name}}</view><view>{{player.detail}}<view class="sub">{{player.note}}</view></view>
         </view>
+        <view class="sub" wx:if="{{item.edition&&!item.rematch}}">{{item.update?'已更新为「'+item.update.title+'」v'+item.update.version+'。本局仍按旧版计分。':'玩法已下架，保留本局成绩。'}}</view>
         <view class="flex pages">
           <button class="text" data-id="{{item.id}}" bindtap="room">回到房间</button>
+          <button wx:if="{{item.update}}" class="text gold" data-key="{{item.key}}" bindtap="updatedGame">查看新版</button>
           <button wx:if="{{item.rematch}}" class="text with-icon" data-key="{{item.key}}" bindtap="replayRecord"><view class="icon rewind"/>{{item.replay?'原房再来一局':item.partner?'再约这位朋友':'同款开新房'}}</button>
         </view>
       </view>
@@ -516,8 +518,8 @@
         </view>
       </view>
       <view class="heading">账号找回</view>
-      <view class="sub">{{accountState.backedUp?'已生成一次性找回码。请保存在密码管理器里。':'还没有找回码。失去全部登录设备和找回码后，账号将无法找回。'}}</view>
-      <view class="flex"><button class="text" data-action="backup" bindtap="accountChoice">{{accountState.backedUp?'重新生成找回码':'生成找回码'}}</button><button class="text" data-action="restore" bindtap="accountChoice">已有找回码</button></view>
+      <view class="sub">{{accountState.pendingBackup?'上次未确认保存。如果没收到或找不到，请重新生成。':accountState.backedUp?'已保存一次性找回码。请妥善保管。':'还没有找回码。失去全部登录设备和找回码后，账号将无法找回。'}}</view>
+      <view class="flex"><button class="text" data-action="backup" bindtap="accountChoice">{{accountState.backedUp||accountState.pendingBackup?'重新生成找回码':'生成找回码'}}</button><button class="text" data-action="restore" bindtap="accountChoice">已有找回码</button></view>
       <button class="text danger" data-action="logout" bindtap="accountChoice">退出本设备</button>
     </block>
     <block wx:elif="{{accountState.mode==='add'}}">
