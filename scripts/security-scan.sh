@@ -11,4 +11,4 @@ git archive "$revision" | tar -xf - -C "$snapshot"
 gitleaks dir --no-banner --redact "$snapshot"
 ln -s "$PWD/node_modules" "$snapshot/node_modules"
 cd "$snapshot"
-node --test test/security.test.mjs test/agent-play.test.mjs test/duo.test.mjs
+node --test test/security.test.mjs test/agent-play.test.mjs test/duo.test.mjs test/pa.test.mjs
