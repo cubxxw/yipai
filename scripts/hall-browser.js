@@ -548,7 +548,9 @@ window.Page = (page) => {
 };
 function cancelDecision() {
   for (const box of document.querySelectorAll('dialog.decision')) {
+    // close fires asynchronously. A second Back can arrive before that event.
     box.invalid = true;
+    appPage.decision = null;
     if (box.open) box.close('no');
   }
 }
