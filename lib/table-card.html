@@ -1,0 +1,155 @@
+<div id="yp" data-invite="" lang="zh-CN">
+  <header><span>LOGOMARK 一拍 · 别撞号</span><button id="refresh">刷新</button></header>
+  <div id="board" aria-live="polite">正在连接一拍…</div>
+  <div id="hint" role="status"></div>
+  <footer id="foot"></footer>
+</div>
+<style>
+#yp{color-scheme:dark;background:radial-gradient(ellipse at 88% 0,#233665,transparent 60%),#0a122b;border:1px solid #304066;border-radius:22px;padding:10px 16px 14px;color:#fffaf2;font:15px/1.48 -apple-system,system-ui,sans-serif;max-width:420px;margin:auto;overflow-wrap:anywhere}
+#yp *{box-sizing:border-box}#yp header,#yp header span,#yp .row,#yp footer{display:flex;align-items:center;gap:8px}#yp header,#yp footer{justify-content:space-between;color:#c0cce5;font-size:13px}#yp svg{width:28px;height:20px}
+#yp button{color:#f7f8ff;font:inherit;font-weight:600;background:#243254;border:1px solid #415174;border-radius:13px;min-height:44px;min-width:44px;padding:8px 12px;cursor:pointer;transition:transform .12s,background .12s}
+#yp header button,#yp footer button{background:none;border:none;padding:0;color:inherit}
+#yp button:focus-visible{outline:3px solid #9ad7ff;outline-offset:2px}#yp button:active{transform:scale(.96)}#yp button:disabled{opacity:.62;cursor:wait}
+#yp h2{font-size:24px;letter-spacing:-.5px;line-height:1.25;color:#fffaf2;margin:9px 0 6px;font-weight:740}#yp p{margin:4px 0;color:#c0cce5;font-size:14px}
+#yp .row{align-items:stretch;margin:15px 0 8px}#yp .row>*{flex:1;min-width:0}
+#yp .gold{width:100%;background:#ffda66;color:#101934;border-color:#ffe7a0;margin-top:10px;font-size:16px;min-height:48px}
+#yp .pick{position:relative;min-height:84px;background:#fffaf2;color:#101934;font:700 32px/1.1 system-ui;border:3px solid #fffaec;box-shadow:inset 0 0 0 1px #e3cb9f,0 3px #bc925b}
+#yp .pick:before,#yp .pick:after{content:"✦";position:absolute;left:4px;top:4px;color:#bc8634;font-size:12px}
+#yp .pick:after{left:auto;top:auto;right:4px;bottom:4px}
+#yp .score{background:#1b2849;border:1px solid #435374;border-radius:15px;padding:12px;text-align:center;font-size:13px;color:#cbd8f6}
+#yp .own{background:#ffda66;color:#101934;border-color:#ffeaa3}
+#yp strong{font-size:25px;display:block;padding:4px 0;font-variant-numeric:tabular-nums}
+#yp #hint{color:#ffda66;font-size:14px}#yp #hint:not(:empty){padding:8px 0}
+#yp footer:not(:empty){border-top:1px solid #ffffff22;margin-top:12px;padding-top:5px}
+#yp textarea{background:#121f3b;color:white;font:14px/1.4 system-ui;width:100%;height:88px;border:1px solid #536589;border-radius:10px;padding:8px}
+@media(max-width:265px){#yp{padding:6px 8px 10px}#yp header{font-size:12px}#yp svg{width:22px}#yp h2{font-size:19px}#yp .row{gap:5px}#yp .pick{padding:4px;min-width:44px;font-size:24px;min-height:68px}#yp .score{padding:7px 3px}#yp strong{font-size:20px}}
+@media(prefers-reduced-motion:reduce){#yp button{transition:none}#yp button:active{transform:none}}
+</style>
+<script>
+(function(){
+const root=document.getElementById('yp'), el=s=>root.querySelector(s);
+const board=el('#board'), hint=el('#hint'), refresh=el('#refresh'), foot=el('#foot');
+const origin='YIPAI_ORIGIN',invite=root.dataset.invite||'', bridge=window.hatchWidget;
+let seat='', state, busy=false, reading, timer, errors=0, closed=false, blocked=false, confirmExit=false, kept=false;
+function tag(parent,name,text,cls){
+ const n=document.createElement(name); if(cls)n.className=cls;
+ if(text!=null)n.textContent=text;
+ parent.appendChild(n);return n
+}
+function btn(parent,name,run,cls){const n=tag(parent,'button',name,cls);n.onclick=run;return n}
+function show(s){
+ board.replaceChildren();foot.replaceChildren();confirmExit=false;
+ const title=t=>tag(board,'h2',t),line=t=>tag(board,'p',t),row=()=>tag(board,'div','','row');
+ if(s.phase==='left'){closed=true;title('已退出');refresh.hidden=true;return}
+ if(s.phase==='result'){
+  title(s.result);
+  line('第 '+s.seq+' 局 · '+(s.difference||'撞号了，双方各得 0 分'));
+  const panel=row();
+  s.scores.forEach(p=>{const cell=tag(panel,'div',p.name,'score'+(p.mine?' own':''));tag(cell,'strong',p.score);tag(cell,'span',p.pick)});
+  if(s.friend==='pending'){
+   line(s.peer+' 想加你为一拍好友');
+   const r=row();btn(r,'接受好友',()=>act('accept'));btn(r,'婉拒',()=>act('decline'))
+  }else if(s.friend==='friend')line('你和'+s.peer+'已是好友');
+  else if(s.friend==='sent'){line('已申请，等对方接受');btn(board,'撤回申请',()=>act('cancel'))}
+  else if(s.friend==='none')btn(board,'加'+s.peer+'为好友',()=>act('request'));
+  if(s.host)btn(board,'再来一局',()=>act('next'),'gold');else line('等房主开下一局，这张卡会自动更新。')
+ }else if(s.phase==='waiting'){
+  title(s.invite?'等朋友来接局':'等对方出牌');
+  line('第 '+s.seq+' 局 · 已出牌，揭晓前对方看不到你的牌。');
+  if(s.invite){
+   btn(board,'复制邀请给 Muse',()=>copyInvite(s.invite),'gold');
+   line('粘贴到自己的 Muse 私聊，确认发给谁。');
+   const check=btn(board,'核对邀请链接',()=>{
+    const old=board.querySelector('textarea');
+    if(old){old.remove();return}
+    const box=tag(board,'textarea');box.readOnly=true;box.value=origin+'/mini.html#invite='+s.invite;box.select()
+   });check.style.background='transparent';check.style.border='none';check.style.color='#c0cce5';check.style.fontSize='13px'
+  }
+ }else{
+  title(s.phase==='join'?s.peer+' 邀你玩':s.phase==='start'?'你押哪个数？':'第 '+s.seq+' 局 · 轮到你');
+  line('只有独选才得分，撞号都得 0 分。');
+  const r=row();s.choices.forEach(v=>{const b=btn(r,String(v),()=>act('pick',v),'pick');b.setAttribute('aria-label','选 '+v+(s.phase==='join'?' 并加入':''))});
+  line(s.phase==='join'?'点牌即加入，选好不能改。':s.phase==='start'?'点牌开局，选好不能改。':'选好不能改。');
+  if(!s.me)line('使用独立访客，房间内可见昵称和比分。')
+ }
+ if(s.me){
+  tag(foot,'span',s.me+(kept?' · 本卡访客':' · 临时访客'));
+  const label=s.host?'结束房间':'退出房间';
+  const x=btn(foot,label,()=>{
+    if(confirmExit)return act('leave');
+    confirmExit=true; x.textContent='确认'+label;
+    hint.textContent=s.host?'结束后双方都不能继续。点刷新取消。':'退出后不可用本卡继续。点刷新取消。';
+  });
+ }
+}
+async function copyInvite(code){
+ const text='请先问我要邀请谁，确认后只通过 Muse Network 私发以下两行，保留完整链接，不代玩。\n来玩一拍「别撞号」吗？想在私聊选牌，回「接局」让自己的 Muse 按 '+origin+'/muse-play.md 展示选项。也可以直接打开邀请链接。\n'+origin+'/mini.html#invite='+code;
+ try{await navigator.clipboard.writeText(text);hint.textContent='已复制，回私聊确认收件人。'}
+ catch{hint.textContent='长按复制，回私聊确认收件人。';const a=tag(hint,'textarea');a.readOnly=true;a.value=text;a.select()}
+}
+function schedule(){
+ clearTimeout(timer);
+ if(!closed&&!document.hidden&&!confirmExit&&(errors||state?.me))timer=setTimeout(()=>act('view',null,true),errors?Math.min(30000,2000*2**errors):state.phase==='result'?5500:3200);
+}
+async function act(op,value,auto=false){
+ if(closed||busy&&(!reading||auto))return;
+ if(reading)reading.abort();
+ busy=true;clearTimeout(timer);
+ const write=op!=='view';
+ if(!auto){hint.textContent=write?'正在提交…':'正在同步…';confirmExit=false}
+ if(write)root.querySelectorAll('button').forEach(n=>n.disabled=true);
+ const ctl=new AbortController(),end=setTimeout(()=>ctl.abort(),12000);
+ reading=write?null:ctl;
+ try{
+  if(write&&!kept&&bridge?.setState){
+   await bridge.setState({tableSeat:seat,tableInvite:invite});
+   kept=true
+  }
+  const res=await fetch(origin+'/api/table',{method:'POST',credentials:'omit',signal:ctl.signal,headers:{'Content-Type':'application/json',Authorization:'Table '+seat},body:JSON.stringify({op,invite,seq:state?.seq,ref:state?.ref,value,opponent:state?.opponent})});
+  const data=await res.json();
+  if(blocked||(!write&&reading!==ctl))return;
+  if(!res.ok){
+   if([404,410].includes(res.status)||(!state&&res.status===409)){closed=true;board.replaceChildren();foot.replaceChildren();refresh.hidden=true}
+   throw new Error(data.error||'暂时无法同步')
+  }
+  const changed=JSON.stringify(data)!==JSON.stringify(state);state=data;
+  if(!auto||changed||errors)show(data);
+  if(!auto||changed||errors)hint.textContent='';
+  errors=0
+ }catch(e){
+  if(blocked||(!write&&reading!==ctl))return;
+  errors++;
+  hint.textContent=(write?'请先刷新确认结果。':'')+(e.name==='TypeError'||e.name==='AbortError'?'网络暂时不可用。':e.message);
+  if(write) {board.querySelectorAll('button').forEach(n=>n.disabled=true);foot.replaceChildren()}
+ }finally{
+  clearTimeout(end);if(write||reading===ctl){reading=null;busy=false;refresh.disabled=false;schedule()}
+ }
+}
+document.addEventListener('securitypolicyviolation',e=>{
+ if(e.effectiveDirective==='connect-src'){
+  blocked=true;closed=true;clearTimeout(timer);refresh.hidden=true;board.replaceChildren();foot.replaceChildren();
+  tag(board,'h2','在聊天里选牌');
+  tag(board,'p','这里的卡片不能联网。把指令发给自己的 Muse，用回复按钮继续。');
+  const t='请按 '+origin+'/muse-play.md 用原生回复按钮和 MCP '+(invite?'接一拍邀请 '+invite:'开一局别撞号')+'，等我点选才提交，不打开网页。';
+  const copy=btn(board,'复制聊天指令',async()=>{
+   try{await navigator.clipboard.writeText(t);copy.textContent='已复制';hint.textContent='粘贴到自己的 Muse 私聊。'}
+   catch{hint.textContent='请长按复制，粘贴到自己的私聊。';const box=tag(hint,'textarea');box.readOnly=true;box.value=t;box.select()}
+  },'gold');
+  hint.textContent=''
+ }
+});
+refresh.onclick=()=>act('view');
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state?.me)act('view',null,true);else schedule()});
+async function start(){
+ try{
+  const previous=await bridge?.getState?.({});
+  if(previous?.tableSeat){
+   if(previous.tableInvite!==invite)throw Error('请为新邀请单独建一张卡。');
+   seat=previous.tableSeat;kept=true
+  }else seat=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+  refresh.onclick=()=>act('view');await act('view')
+ }catch(e){board.textContent='无法恢复此卡，请刷新。';refresh.onclick=start}
+}
+start()
+})();
+</script>

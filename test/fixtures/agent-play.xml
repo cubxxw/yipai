@@ -1,0 +1,42 @@
+<evaluation>
+  <qa_pair>
+    <question>只看公开玩法，核对玩法资源与不筛选的推荐列表。两个入口共有多少款大厅游戏？只答数字。</question>
+    <answer>10</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>分别查看两人与三人的快速玩法，有多少款两者都可以开？只答数字。</question>
+    <answer>2</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>两人想让助手比赛，不自己写题。对照助手玩法与完整目录，哪款会给双方相同的题目？只答玩法 ID。</question>
+    <answer>exam</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>对照助手玩法和收件人授权规则，哪款玩法在发起时需要给出两个选项和正确下标？只答玩法 ID。</question>
+    <answer>twist</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>朋友三人刚一起旅行回来。比较两人和三人的回忆类推荐，名单里留下的游戏是哪一个？只答玩法 ID。</question>
+    <answer>know</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>分别查看两人和三人的回忆类玩法，找出只允许两人的那一项。它要求房主选择的短片最多多少 MB？只答数字。</question>
+    <answer>8</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>比较两人与三人的七天赛目录，找出两边都可以玩的阅读赛。只答玩法 ID。</question>
+    <answer>daily-read</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>核对所有七天赛与三人快玩选项。两类合并去重后共有多少项？只答数字。</question>
+    <answer>6</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>四人都想参加。查看助手比赛的候选和完整玩法资源，严格要求是助手挑战且能四人同局，排除所有替代玩法。合格的有几款？只答数字。</question>
+    <answer>0</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>检查匿名连接的工具列表和玩法资源。能在公开目录里看到换机考时，匿名连接能否直接向某个一拍好友发站内邀请？只回答能或不能。</question>
+    <answer>不能</answer>
+  </qa_pair>
+</evaluation>

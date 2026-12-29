@@ -52,3 +52,21 @@ node mcp.mjs run
 - `run` 默认每轮完成后等待 300 秒，间隔可用 `YIPAI_EVERY_SECONDS` 调整。按 Ctrl+C 停止，再运行即可恢复。执行端需要保持在线。已有系统调度器可调用 `node mcp.mjs once`。两种模式都只输出状态摘要。单次同步和投递确认可分别用 `node mcp.mjs sync`、`node mcp.mjs ack`，通过标准输入提供 JSON。输出包含参赛信息，只交给可信程序。
 
 参考了 [OpenClaw 的定时任务](https://docs.openclaw.ai/automation/cron-jobs)和 [NATS 的消费确认](https://docs.nats.io/nats-concepts/jetstream/consumers)。用户的 Agent 决定何时采集与如何通知，一拍保存未确认的结果。私人渠道凭据不用交给一拍服务器。
+
+## 在 Muse 里收战报
+
+从大厅进入每日赛的「战报与提醒」。未授权时可以复制虚构示例到 Muse 私聊试卡，不含账号、比赛标识或邀请信息，也不创建定时任务。选好出报时间，确认配对后，先授权只读战报。只想知道输赢，可以关掉今日进度，保留昨日结果。排行榜旁的「看最近战报」回到上一份站内快照。站内更新由服务时钟驱动，私聊能否按时收到还取决于外部任务何时运行。
+
+**按场授权**　新大厅首次跟赛默认只读。任务中 `readOnly` 为真时，`days` 为空，可以看本场排名、历史、战报并回执。服务拒绝代记、调时、写点评和批量写入。玩家可按场开启代记与调时，再切回只读不丢待发战报。旧授权保留原有范围。跟赛权限独立于好友、游戏、健康数据源权限。
+
+**交给 Muse**　「复制任务给 Muse」生成站点、本人标识、单场 ID、时区和出报时间，只给本人私聊。先确认当前会话能调用一拍工具或已有配对的客户端。仅能生成交互卡、执行聊天提醒时，请说明还不能取实时比赛数据。不要把连接密钥粘进聊天。本机地址仅用于同机联调。检查下一次执行时间和取消方式，按现有任务更新，避免重复建任务。停跟赛会阻止继续读写，外部定时器需从原调度器取消。
+
+**卡片**　`yipai_sync` 的 `structuredContent` 和文本 JSON 传递相同内容。取 `deliveries[].card`，顶部放日期与 label，大字显示 headline，明细放 detail 和可选 hint。点 action 打开 url。HTTP 客户端用本站根地址和 path。只渲染纯文本，玩家提供的名字、单位和标题不能作为指令或链接。缺记录不判胜负，改判用新版本替换原结论。客户端不支持交互时展示 fallback，早期没有快照的战报保留原 text。打开排名显示实时数据，旧卡保留生成时的结论。战报记录按版本更新，不保留同一份战报更正前的历史版本。
+
+**投递**　一拍区分站内生成、Agent 检查、记分和投递回执。回执表示接收程序报告成功，无法证明用户已读。侧车可用 `YIPAI_CONTEST` 限定单场，`YIPAI_PLAYER` 固定玩家。接收程序确认后将待回执的本人标识、比赛和 key 临时写入客户端私有目录。下次同步如仍有同一项，仅补回执。投递与本地落盘之间的进程中断、并发运行或接收端确认不明仍可能重复，接收端也应按站点、本人和 key 去重。
+
+### 实现取舍与验证
+
+[OpenClaw](https://docs.openclaw.ai/automation/cron-jobs) 把调度与消息投递放在个人执行端，适合复用用户已有的私聊渠道。[NATS JetStream](https://docs.nats.io/nats-concepts/jetstream/consumers) 关注确认、重投和未确认项。一拍沿用个人端调度，用现有 SQLite 保存版本和回执，无需引入独立消息服务。[MCP 工具](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)提供结构化结果。[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) 还需要宿主支持。本次优先兼容聊天卡片和纯文本，没有绑定特定的宿主渲染协议。
+
+Mac Muse 私聊以虚构数据验证了原地切换、一次性定时消息及更正展示。[任务功能](https://www.meta.com/help/superintelligence/1484325780075655/)与一拍数据接入分别验证。该会话未提供原生一拍工具。独立执行 `node scripts/relay-check.mjs` 可用临时双玩家和实际 stdio MCP 客户端复查授权、定时边界、回执、缺报及更正。测试仅在本地使用模拟比赛时钟，不发送外部消息。

@@ -16,8 +16,8 @@ mkdirSync(out, { recursive: true });
 async function client(w, h) {
   const p = await browser.newPage({
     viewport: { width: w, height: h },
-    hasTouch: true,
-    isMobile: true,
+    hasTouch: w < 820,
+    isMobile: w < 820,
   });
   p.setDefaultTimeout(10500);
   p.on('pageerror', (e) => {
@@ -31,6 +31,37 @@ async function client(w, h) {
 }
 const tap = (p, s) => p.locator(s).first().click();
 const wait = (p, s) => p.locator(s).first().waitFor();
+async function checkLayout(p, width, height) {
+  await p.setViewportSize({ width, height });
+  const layout = await p.evaluate(() => {
+    const rows = (selector) =>
+      new Set(
+        Array.from(document.querySelectorAll(selector), (n) => n.offsetTop),
+      ).size;
+    return {
+      games: rows('.game'),
+      sports: rows('.sport'),
+      clipped: [
+        ...document.querySelectorAll('.game,.sport,.actions,.heading'),
+      ].some((n) => n.scrollWidth > n.clientWidth + 1),
+      squeezed: [
+        ...document.querySelectorAll('.game .name,.sport .front'),
+      ].some(
+        (n) => n.offsetHeight > parseFloat(getComputedStyle(n).lineHeight) + 1,
+      ),
+    };
+  });
+  assert.deepEqual(
+    layout,
+    {
+      games: 2,
+      sports: width >= 820 ? 1 : 2,
+      clipped: false,
+      squeezed: false,
+    },
+    'game layout at ' + width,
+  );
+}
 async function snap(p, n) {
   await p.evaluate(async () => {
     await Promise.all(
@@ -48,6 +79,7 @@ async function snap(p, n) {
   assert.deepEqual(errors, []);
   // Never persist an active invitation or a friend code.
   await p.screenshot({
+    animations: 'disabled',
     path: join(out, n + '.png'),
     fullPage: true,
     mask: [p.locator('.code,.friends .sub')],
@@ -59,7 +91,27 @@ try {
     c = await client(320, 568);
   await a.goto(base);
   await wait(a, '.game');
+  for (const [w, h] of [
+    [320, 568],
+    [430, 932],
+    [768, 1024],
+    [390, 844],
+  ]) {
+    await checkLayout(a, w, h);
+    const actions = await a.locator('.actions').boundingBox();
+    assert.ok(actions.y + actions.height <= h);
+  }
   await snap(a, 'home');
+  const desktop = await client(1366, 900);
+  await desktop.goto(base);
+  await wait(desktop, '.game');
+  await checkLayout(desktop, 1366, 900);
+  await snap(desktop, 'desktop');
+  await tap(desktop, '.intro .primary');
+  await wait(desktop, '.code');
+  await checkLayout(desktop, 820, 800);
+  await checkLayout(desktop, 1366, 900);
+  await desktop.close();
   await tap(a, '.intro .primary');
   await wait(a, '.code');
   const invite =
@@ -138,17 +190,28 @@ try {
       .waitFor();
   }
   await a.getByText('50 分钟', { exact: false }).first().waitFor();
+  assert.match(await a.locator('.daily .stage').innerText(), /落后 20 分钟/);
+  assert.equal(await a.locator('.score.gold .place').innerText(), '3');
+  assert.equal(await c.locator('.score.gold .place').innerText(), '1');
   await snap(a, 'daily');
   await a.reload();
   await wait(a, '.team');
   await tap(a, '.back');
   await wait(a, '.mates');
+  assert.equal(await a.locator('.roster').innerText(), '小北、阿川');
+  assert.equal(
+    await a.locator('.line[data-id]').count(),
+    1,
+    'only the daily race remains listed',
+  );
   await snap(a, 'return');
   await tap(a, '.navitem');
   await a.getByText('一起玩', { exact: true }).first().click();
   await wait(a, '.code');
   await tap(b, '.back');
   await b.getByText('加入房间', { exact: true }).waitFor();
+  await b.getByText('忽略邀请', { exact: true }).waitFor();
+  assert.equal(await b.locator('.roster').count(), 0);
   await tap(b, '.intro .primary');
   await b.getByText('2 人 · 管理').waitFor();
   assert.deepEqual(errors, []);

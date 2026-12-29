@@ -1,4 +1,4 @@
-<view class="shell" style="padding-top:{{top}}px">
+<view class="shell table {{screen}}" style="padding-top:{{top}}px">
  <view class="nav"><image class="mark" src="/art/logo.svg" mode="aspectFit"/><text class="brand">一拍</text><text class="navitem">同屏玩</text></view>
  <block wx:if="{{screen==='choose'}}">
   <view class="blank">
@@ -6,18 +6,26 @@
    <view class="h1">把手机传给朋友</view>
    <view class="muted">一人玩一次，最后一起揭晓。</view>
   </view>
-  <view class="flex center"><button class="pill" data-step="-1" disabled="{{count===2}}" bindtap="count">−</button>{{count}} 人<button class="pill" data-step="1" bindtap="count">＋</button></view>
-  <button wx:for="{{games}}" wx:key="id" class="game" data-id="{{item.id}}" bindtap="choose">
-   <image class="thumb" src="/art/{{item.kind}}.webp" webp="{{true}}" mode="aspectFill"/>
-   <view class="grow"><view class="name">{{item.title}}</view><view class="sub">{{item.kind==='clock'?'点两次计时，最接近目标的人赢':item.kind==='know'?'第一人选，其他人猜':'选最大的数，撞号就没分'}}</view></view><text class="arr">›</text>
-  </button>
-  <button class="primary send" bindtap="copy">{{invite?'复制朋友的邀请链接':'复制联网大厅地址'}}</button>
+  <view class="heading">
+   <view class="label"><view class="icon pad"/>来一局</view>
+   <view class="flex counter"><button hover-class="pressed" hover-stay-time="70" class="pill" aria-label="减少人数" data-step="-1" disabled="{{count===2}}" bindtap="count">−</button>{{count}} 人<button hover-class="pressed" hover-stay-time="70" class="pill" aria-label="增加人数" data-step="1" bindtap="count">＋</button></view>
+  </view>
+  <view class="deck">
+   <button wx:for="{{games}}" wx:key="id" class="game cover-{{item.kind}}" hover-class="pressed" hover-stay-time="70" data-id="{{item.id}}" bindtap="choose">
+    <view class="cover">
+     <image class="thumb" src="/art/{{item.kind}}.webp" webp="{{true}}" mode="aspectFill"/>
+     <view class="play-icon"/>
+    </view>
+    <view class="legend"><view class="name">{{item.title}}</view><view class="sub">{{item.kind==='clock'?'看谁停得准':item.kind==='know'?'猜朋友怎么选':'选大数别撞号'}}</view></view>
+   </button>
+  </view>
+  <button hover-class="pressed" hover-stay-time="70" class="glass send" bindtap="copy">{{invite?'复制朋友的邀请链接':'复制联网大厅地址'}}</button>
   <view class="sub">测试号未接入联网房间。异地玩、加朋友或约每日赛，请把链接粘贴到浏览器。</view>
  </block>
  <view wx:elif="{{screen==='pass'}}" class="blank">
   <image class="banner" src="/art/scene.webp" mode="aspectFill" webp="{{true}}"/>
   <view class="h1">轮到玩家 {{player+1}} 了</view><view class="muted">上一位的答案已收好。</view>
-  <button class="primary send" bindtap="ready">接过手机，开始</button>
+  <button hover-class="pressed" hover-stay-time="70" class="primary send" bindtap="ready">接过手机，开始</button>
  </view>
  <block wx:else>
   <view class="stage">
@@ -29,12 +37,16 @@
    </view>
   </view>
   <block wx:if="{{screen==='play'}}">
-    <button wx:if="{{game.kind==='clock'}}" class="primary timing {{running?'lit':''}}" bindtap="timer">{{running?'点我停下':'开始计时'}}</button>
-    <view wx:else class="flex answers"><button class="option" wx:for="{{choices}}" wx:key="*this" data-index="{{index}}" bindtap="answer">{{item}}</button></view>
+    <button hover-class="pressed" hover-stay-time="70" wx:if="{{game.kind==='clock'}}" class="primary timing {{running?'lit':''}}" bindtap="timer">{{running?'点我停下':'开始计时'}}</button>
+    <view wx:else class="flex answers {{game.kind}}"><button hover-class="pressed" hover-stay-time="70" class="option" wx:for="{{choices}}" wx:key="*this" data-index="{{index}}" bindtap="answer">{{item}}</button></view>
   </block>
   <block wx:else>
-   <view wx:for="{{rows}}" wx:key="player" class="line {{item.place===1&&item.value!==0?'gold':''}}"><view class="grow">玩家 {{item.player}}</view>{{item.answer}}<text class="suffix">{{item.note}}</text></view>
-   <button class="primary send" bindtap="start">原班人马再来一局</button>
+   <view class="scoreboard">
+     <view wx:for="{{rows}}" wx:key="player" class="line score"><text class="place">{{item.place||'·'}}</text><view class="grow">玩家 {{item.player}}</view>
+       <view class="measurement"><view class="reading">{{game.kind==='number'?item.note:item.answer}}</view><view class="suffix">{{game.kind==='number'?item.answer:item.note}}</view></view>
+     </view>
+   </view>
+   <button hover-class="pressed" hover-stay-time="70" class="primary send" bindtap="start">原班人马再来一局</button>
   </block>
  </block>
  <button wx:if="{{screen!=='choose'}}" class="text" bindtap="home">换个游戏</button>

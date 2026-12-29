@@ -1,4 +1,4 @@
 interface:
-  display_name: "一拍每日赛"
-  short_description: "按授权自动同步每日比赛成绩，跟踪朋友排名，定时私发进度和胜负"
-  default_prompt: "用 $yipai 跟踪我已授权的每日比赛，按真实日总数报分，把到期战报发到我的私聊。"
+  display_name: "一拍"
+  short_description: "找适合和朋友玩的游戏，拟邀请、回答本局委托的题，跟进每日比赛"
+  default_prompt: "用 $yipai 看看有什么适合我和朋友一起玩的，推荐一局，再给个下一局的玩法。"

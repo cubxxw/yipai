@@ -1,3 +1,4 @@
+import './build-client.mjs';
 // One versioned browser module. CSS remains in HTML for the first paint.
 import { build, transform } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';

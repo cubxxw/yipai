@@ -250,6 +250,7 @@ function reportRows(reports) {
           '</strong><p>' +
           esc(x.text.split('\n')[1]) +
           '</p>' +
+          (x.card?.hint ? '<p class="note">' + esc(x.card.hint) + '</p>' : '') +
           (x.note
             ? '<p class="note">' + esc(x.agent) + ' · ' + esc(x.note) + '</p>'
             : ''),
@@ -274,7 +275,7 @@ export function reportsPage({ arena: a, me, agent }) {
     (agent
       ? '<div class="scope">' +
         (a.social
-          ? '已允许查看好友、邀请、作品和单局状态，创建待邀请的比赛。'
+          ? '已允许查看好友、邀请、作品和单局状态。逐人代邀权限在大厅的个人 Agent 管理，撤销概况会清除代邀和待确认邀请。'
           : '允许 ' +
             esc(agent.name) +
             ' 查看好友、邀请、作品与单局状态，并创建比赛。成绩另按每场授权。') +
@@ -443,7 +444,7 @@ function weeklyPage(state, r) {
           'race-invite',
           r.suggested.length ? '确认邀请' : '邀请朋友' + ic('right'),
         )
-      : editable && (!r.tracking || !live)
+      : editable && (!r.tracking || r.readOnly || !live)
         ? b(
             'race-log:' + today.day,
             live
@@ -542,7 +543,9 @@ function weeklyPage(state, r) {
       : '') +
     '<div class="weekTools">' +
     (editable ? b('race-note', '留句话', 'soft mini') : '') +
-    (live && r.tracking ? b('race-log:' + today.day, '改成绩', 'minor') : '') +
+    (live && r.tracking && !r.readOnly
+      ? b('race-log:' + today.day, '改成绩', 'minor')
+      : '') +
     (w.start ? b('race-copygame', '另约朋友', 'minor') : '') +
     (w.previous ? link('race/' + w.previous, '上一周', 'minor') : '') +
     '</div>' +
@@ -698,8 +701,9 @@ function chooseFriends(state, r) {
   );
 }
 function syncStatus(r) {
+  const scope = r.readOnly ? '只读 · ' : '';
   const checked = r.automation?.checked;
-  if (!checked) return '已授权，等待 Agent 首次同步';
+  if (!checked) return scope + '已授权，等待首次检查';
   const time = (t) =>
     new Date(t).toLocaleString('zh-CN', {
       month: 'numeric',
@@ -709,11 +713,14 @@ function syncStatus(r) {
       hour12: false,
     });
   return (
+    scope +
     '上次检查 ' +
     time(checked) +
     (r.automation.synced
       ? ' · 上次报分 ' + time(r.automation.synced)
-      : ' · 还没报分')
+      : ' · 还没报分') +
+    (r.automation.pending ? ' · 待回执 ' + r.automation.pending + ' 份' : '') +
+    (r.automation.lastAck ? ' · 最近回执 ' + time(r.automation.lastAck) : '')
   );
 }
 function planPanel(state, r) {
@@ -749,7 +756,7 @@ function planPanel(state, r) {
               esc(state.agent.name) +
               ' · ' +
               syncStatus(r) +
-              '</strong><p>已运行的 Agent 会在下次检查时接手。还没设置调度时，把任务交给它。</p>' +
+              '</strong><p>站内出报后，Agent 需要单独安排私聊推送。回执不代表已读。</p>' +
               b('race-task', '复制任务给 Agent', 'soft full')
             : '<p>授权 ' +
               esc(state.agent.name) +
@@ -1000,9 +1007,15 @@ export async function raceAction(
     }
     case 'task':
       return copy(
-        '请用一拍的 yipai_sync（ids 仅传这一场）建立或复用定期跟踪任务。比赛 ID（' +
+        '请先核对玩家 ' +
+          state.me.id +
+          '，用一拍的 yipai_sync（ids 仅传这一场）建立或复用定期跟踪任务。比赛 ID（' +
           code +
-          '）。根据已有授权数据同步本人日总数，缺数据时跳过。按计划把进度、赛果和更正私发给我，确认送达才用 yipai_ack。请检查调度是否真正运行，缺少权限或能力就说明。技能说明 ' +
+          '）。' +
+          (r.readOnly
+            ? '仅查看战报与回执，不采集或写入成绩。'
+            : '根据已有授权数据同步本人日总数，缺数据时跳过。') +
+          '按计划把进度、赛果和更正私发给我，确认送达才用 yipai_ack。只发送 deliveries，按站点、玩家和 key 去重。支持卡片时使用 card，缺数不判负，更正注明新版。确认下次执行时间和取消方式。没有工具就说明。技能说明如下。\n' +
           (state.cloud
             ? location.origin + '/SKILL.md'
             : 'https://github.com/cubxxw/yipai/blob/main/skills/yipai/SKILL.md'),

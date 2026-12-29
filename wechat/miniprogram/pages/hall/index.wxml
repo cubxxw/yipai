@@ -1,38 +1,58 @@
-<view class="shell {{web?'web':'native'}} {{screen}}" style="padding-top:{{top}}px">
+<view class="shell {{screen==='room'&&turn.number?'number-room':''}} {{web?'web':'native'}} {{screen}} {{screen==='room'&&room.host&&!room.seq?'waiting':''}}" style="padding-top:{{top}}px">
   <block wx:if="{{screen==='home'}}">
-    <image class="sky" src="/art/scene.webp" webp="{{true}}" mode="aspectFill"/><view class="fade"/>
+    <view class="harbor">
+      <image class="sky" src="/art/scene.webp" webp="{{true}}" mode="aspectFill"/>
+      <view class="fade"/>
+    </view>
     <view class="nav">
       <image class="mark" src="/art/logo.svg" mode="aspectFit"/><text class="brand">一拍</text>
-      <button wx:if="{{loaded}}" class="navitem" data-to="friends" bindtap="nav">朋友<text wx:if="{{hasNews}}" class="gold"> ·</text></button>
-      <button wx:if="{{loaded}}" class="navitem" data-to="profile" bindtap="nav">我的</button>
+      <button wx:if="{{loaded}}" class="navitem" data-to="friends" bindtap="nav"><view class="icon friends-icon"/>朋友<view wx:if="{{hasNews}}" class="dot"/></button>
+      <button wx:if="{{loaded}}" class="navitem" data-to="profile" bindtap="nav"><view class="icon profile-icon"/>我的</button>
     </view>
   </block>
   <view wx:else class="nav">
-    <button class="back" bindtap="back">‹</button>
+    <button class="back" aria-label="返回" bindtap="back"><view class="chevron"/></button>
     <text class="brand">{{screen==='room'?(room.seq?'第 '+room.seq+' 局':'我的房间'):title}}</text>
     <button wx:if="{{screen==='room'}}" class="navitem" bindtap="nav" data-to="members">{{room.team.length}} 人 · 管理</button>
   </view>
   <view class="error" wx:if="{{error}}"><view>{{error}}</view><button class="gold" bindtap="retry">重试</button><button wx:if="{{screen!=='home'||!loaded}}" bindtap="home">回大厅</button><button wx:if="{{!web}}" data-kind="site" bindtap="copy">复制网页地址</button></view>
-  <view wx:if="{{!loaded}}" class="intro"><view class="big">和朋友，<view>一起玩一局。</view></view><text class="muted">{{error?'':'正在连接房间…'}}</text></view>
+  <view wx:if="{{!loaded}}" class="intro"><view class="big">和朋友，一起玩</view><view wx:if="{{!error}}" class="subtitle">正在连接房间…</view></view>
   <block wx:elif="{{screen==='home'}}">
     <view class="intro">
-      <view class="big">{{invites.length?invites[0].owner.name+' 在等你':rooms.length?'接着玩？':headline}}</view>
-      <view class="subtitle">{{invites.length?invites[0].title:rooms.length?rooms[0].team+' · '+rooms[0].title:'两个人就能玩，也能叫上整群朋友。'}}</view>
-      <view class="flex">
-        <button wx:if="{{invites.length}}" class="primary" data-id="{{invites[0].id}}" bindtap="accept">加入房间</button>
-        <button wx:elif="{{rooms.length}}" class="primary" data-id="{{rooms[0].id}}" bindtap="room">回到房间</button>
-        <button wx:else class="primary" bindtap="create">开房间</button>
-        <button class="glass" data-to="join" bindtap="nav">输码加入</button>
+      <block wx:if="{{invitation}}">
+        <view class="big invited">{{invitation.owner.name}} 邀你玩</view>
+        <view class="subtitle">{{invitation.title}} · 已有 {{invitation.count}} 人</view>
+      </block>
+      <block wx:elif="{{recent}}">
+        <view class="big"><text class="accent">接着玩</text>？</view>
+        <view class="subtitle"><view class="roster">{{recent.team}}</view>{{recent.count}} 人 · {{recent.title}}{{recent.result?' · '+recent.result:''}}</view>
+      </block>
+      <block wx:else>
+        <view class="big">{{greeting}}，<text class="accent">和谁玩</text>？</view>
+        <view class="subtitle">两人就能玩，换游戏不用再拉人。</view>
+      </block>
+      <view class="flex actions">
+        <button hover-class="pressed" hover-stay-time="70" wx:if="{{invitation}}" class="primary" data-id="{{invitation.id}}" bindtap="accept"><view aria-hidden="true" class="icon enter-room"/>加入房间</button>
+        <button hover-class="pressed" hover-stay-time="70" wx:elif="{{recent}}" class="primary" data-id="{{recent.id}}" bindtap="room"><view aria-hidden="true" class="icon enter-room"/>回到房间</button>
+        <button hover-class="pressed" hover-stay-time="70" wx:else class="primary" bindtap="create"><view class="plus"/>开房间</button>
+        <button hover-class="pressed" hover-stay-time="70" class="glass" data-to="join" bindtap="nav"><view class="icon keypad"/>输码加入</button>
+      </view>
+      <view wx:if="{{invitation||recent}}" class="alternatives">
+        <button class="text with-icon" bindtap="create"><view aria-hidden="true" class="icon plus-room"/>新房间</button>
+        <button wx:if="{{invitation}}" class="text" data-id="{{invitation.id}}" bindtap="decline">忽略邀请</button>
       </view>
     </view>
-    <view wx:if="{{invites.length||rooms.length}}" class="section">
-      <view class="heading">我的房间<button class="text" bindtap="create">＋ 新房间</button></view>
-      <view wx:for="{{invites}}" wx:key="id" class="line"><view class="grow"><view class="name">{{item.owner.name}} 邀你一起玩</view><view class="sub">{{item.title}}</view></view><button class="small" data-id="{{item.id}}" bindtap="accept">加入</button><button class="text muted" data-id="{{item.id}}" bindtap="decline">忽略</button></view>
-      <button wx:for="{{rooms}}" wx:key="id" class="line" bindtap="room" data-id="{{item.id}}"><view class="grow"><view class="name">{{item.team}}</view><view class="sub">{{item.count}} 人 · {{item.title}}{{item.result?' · '+item.result:''}}</view></view><text class="arr">›</text></button>
+    <button wx:if="{{playPlans.length}}" class="line" bindtap="nav" data-to="agent"><view class="grow">{{agent.name}} 拟好了 {{playPlans.length}} 份邀请</view><text class="gold">去确认 ›</text></button>
+    <view wx:if="{{moreInvites.length||moreRooms.length}}" class="section">
+      <view class="heading">其他房间
+        <button wx:if="{{moreRooms.length>1}}" class="text disclosure {{roomsExpanded?'open':''}}" aria-expanded="{{roomsExpanded?'true':'false'}}" bindtap="toggleRooms">{{roomsExpanded?'收起':'展开其余 '+(moreRooms.length-1)+' 个'}}<view class="chevron"/></button>
+      </view>
+      <view wx:for="{{moreInvites}}" wx:key="id" class="line"><view class="grow"><view class="name">{{item.owner.name}} 邀你一起玩</view><view class="sub">{{item.title}}</view></view><button hover-class="pressed" hover-stay-time="70" class="small" data-id="{{item.id}}" bindtap="accept">加入</button><button class="text muted" data-id="{{item.id}}" bindtap="decline">忽略</button></view>
+      <button wx:for="{{moreRooms}}" wx:key="id" wx:if="{{!index||roomsExpanded}}" class="line" bindtap="room" data-id="{{item.id}}"><view class="grow"><view class="name">{{item.team}}</view><view class="sub">{{item.count}} 人 · {{item.title}}{{item.result?' · '+item.result:''}}</view></view><text class="arr">›</text></button>
     </view>
     <view wx:if="{{friends.length}}" class="section">
       <view class="heading">约朋友<button class="text" bindtap="nav" data-to="friends">全部朋友 ›</button></view>
-      <view class="flex mates"><button wx:for="{{friends}}" wx:key="id" class="pill" data-friend="{{item.id}}" bindtap="create">{{item.name}} ＋</button></view>
+      <view class="flex mates"><button hover-class="pressed" hover-stay-time="70" wx:for="{{friends}}" wx:key="id" class="pill" data-friend="{{item.id}}" bindtap="create">{{item.name}} ＋</button></view>
     </view>
     <view wx:if="{{leagues.length}}" class="section">
       <view class="heading">我的每日赛<button class="text" data-to="agent" bindtap="nav">个人 Agent ›</button></view>
@@ -40,79 +60,204 @@
     </view>
   </block>
   <block wx:elif="{{screen==='room'}}">
-    <view class="topline">
+    <view class="topline" wx:if="{{!turn.solo&&!(turn.number&&room.sealed)}}">
       <button class="grow team" data-to="members" bindtap="nav"><text wx:for="{{players}}" wx:key="id" class="{{item.me?'gold':''}}">{{index?'、':''}}{{item.me?'你':item.name}}</text>{{players.length===1?' · 等朋友加入':''}}</button>
-      <button wx:if="{{room.host}}" class="small" bindtap="nav" data-to="invite">＋ 邀请</button>
+      <button hover-class="pressed" hover-stay-time="70" wx:if="{{canInvite}}" class="small" bindtap="nav" data-to="invite"><view aria-hidden="true" class="icon invite-player"/>邀请</button>
     </view>
-    <view class="blank" wx:if="{{!room.seq}}">
+    <view class="blank welcome" wx:if="{{!room.seq}}">
       <image src="/art/meet.webp" class="banner" webp="{{true}}" mode="aspectFill"/>
       <view class="h1">{{room.host?'叫上朋友，一起玩': '等房主选个游戏'}}</view>
       <block wx:if="{{room.host}}">
-        <button class="code" bindtap="copy" data-kind="room">{{codeText}}</button>
+        <button class="code" bindtap="copy" data-kind="room" aria-label="复制房间码">{{codeText}}</button>
         <view class="sub">点房间码复制 · 有码就能进</view>
-        <button wx:if="{{web}}" class="primary send" bindtap="share">邀请朋友进房</button>
-        <button wx:else class="primary send" open-type="share">微信邀请朋友</button>
-        <button class="text" bindtap="copy">复制邀请链接</button>
+        <button hover-class="pressed" hover-stay-time="70" wx:if="{{web}}" class="primary send" bindtap="share"><view aria-hidden="true" class="icon send-out"/>邀请朋友进房</button>
+        <button hover-class="pressed" hover-stay-time="70" wx:else class="primary send" open-type="share"><view aria-hidden="true" class="icon send-out"/>微信邀请朋友</button>
+        <button class="text with-icon" bindtap="copy"><view aria-hidden="true" class="icon {{copied==='invite'?'copy-done':'copy-link'}}"/>{{copied==='invite'?'已复制':'复制邀请链接'}}</button>
       </block>
       <view wx:else class="muted">开局后会自动出现在这里</view>
     </view>
+    <block wx:elif="{{match.duo}}">
+      <view class="stage pair-stage pair-{{match.kind}} {{room.sealed?'finished':''}}">
+        <image class="backdrop" src="/art/{{duoArt}}.webp" webp="{{true}}" mode="aspectFill"/>
+        <view class="shadow"/>
+        <view class="front">
+          <view class="tiny">{{match.title}}　·　{{room.sealed?'双方已揭晓':players.length===1?'双人局':room.played.length+' / 2 已锁定'}}</view>
+          <view class="h1">{{room.result||(match.kind==='reel'?(room.done?'等对方选好':'你最喜欢哪一秒？'):match.kind==='twist'?(room.host?'考考朋友的 Agent':'接下朋友的挑战'):room.done?'等对方交卷':'同一题，谁能答对？')}}</view>
+          <view class="muted" wx:if="{{!room.sealed}}">{{players.length===1?'邀请一位朋友进房，链接不含答案和视频。':match.kind==='reel'?'各自选一秒，选完才知道对方喜欢哪一幕。':match.kind==='exam'?'只比答案，不比速度。都对或都错算平局。':'由房主定答案，朋友的 Agent 来答。'}}</view>
+        </view>
+      </view>
+      <view wx:if="{{match.kind==='reel'}}" class="film">
+        <block wx:if="{{match.clip}}">
+          <video wx:if="{{videoURL}}" id="reel" class="reel-video" src="{{videoURL}}" controls="{{true}}" show-fullscreen-btn="{{false}}" object-fit="contain" bindtimeupdate="movieTime" binderror="movieError"/>
+          <view wx:elif="{{!clipError}}" class="muted">正在加载短片…</view>
+          <button wx:else class="small" bindtap="loadMovie">重新加载</button>
+          <button wx:if="{{videoURL&&!room.done&&!clipError}}" class="primary send" bindtap="pickSecond">选中当前这一秒</button>
+          <view class="sub">双人可见 · {{clipEnd}} 到期，换局或离房会提前清除短片</view>
+        </block>
+        <block wx:elif="{{room.sealed||room.played.length}}">
+          <view class="muted">短片已清除。{{room.sealed?'只保留两人的时间点。':'请房主重新开局。'}}</view>
+        </block>
+        <block wx:elif="{{room.host}}">
+          <view class="name">{{duoPeer?'和'+duoPeer+'一起看':'先约一位共同出镜的朋友'}}</view>
+          <view class="muted">{{duoPeer?'确认是你认识的人，再选一段':'朋友进房后，你可以选一段'}} 60 秒、8 MB 以内的 MP4。视频在服务器暂存 30 分钟。</view>
+          <button wx:if="{{duoPeer}}" class="primary send" bindtap="shareClip" disabled="{{busy}}">{{busy?'正在准备短片…':'选一段共同的视频'}}</button>
+        </block>
+        <view wx:else class="muted">等房主分享一段你们的视频，短片会在这里出现。</view>
+        <view wx:if="{{clipError}}" class="muted">{{clipError}}</view>
+      </view>
+      <view wx:else class="duo-question">
+        <view class="name">{{match.prompt}}</view>
+        <view class="duo-options">
+          <view wx:for="{{match.choices}}" wx:key="value" class="duo-choice"><text>{{item.letter}}</text>{{item.label}}</view>
+        </view>
+        <view wx:if="{{room.sealed}}" class="duo-answer"><view class="gold">{{match.kind==='twist'?'房主答案':'正确答案'}}　{{match.answer}}</view><view wx:if="{{match.why}}" class="muted">{{match.why}}</view></view>
+        <block wx:elif="{{!room.done}}">
+          <button wx:if="{{agent&&!room.delegated}}" class="primary send" bindtap="delegate">让 {{agent.name}} 答这一题</button>
+          <view wx:if="{{room.delegated}}" class="muted">已授权 {{agent.name}}。把任务发给它，提交后这里会自动更新。</view>
+          <button class="{{!agent||room.delegated?'primary':'glass'}} send" bindtap="copyDuel">{{room.delegated?'复制任务给 Agent':'复制题目给 Agent'}}</button>
+          <button wx:if="{{room.delegated}}" class="text" bindtap="delegate">撤回本局授权</button>
+          <block wx:else>
+            <view wx:if="{{!agent}}" class="sub">把题目发给你的助手，收到回复后在这里录入。</view>
+            <button class="text" bindtap="manualMode">{{manual?'收起':'录入 Agent 的回答'}}</button>
+            <block wx:if="{{manual}}">
+              <input data-field="reason" maxlength="80" placeholder="回答依据（可选，双方可见）" bindinput="field"/>
+              <view class="flex manual-options"><button wx:for="{{match.choices}}" wx:key="value" class="option" data-value="{{item.value}}" bindtap="recordAnswer">{{item.letter}}</button></view>
+              <view class="sub">按回复选一个字母。双方会看到「手动录入」。</view>
+            </block>
+          </block>
+        </block>
+      </view>
+      <view wx:if="{{room.rows.length}}" class="scoreboard pair-results">
+        <view wx:for="{{room.rows}}" wx:key="id" class="pair-pick">
+          <view class="pair-line"><view class="grow">{{item.name}}<text class="sub" wx:if="{{item.source}}"> · {{item.source}}</text></view><text class="sub">{{item.note}}</text></view>
+          <view class="pair-line {{item.id===me.id?'gold':''}}"><view class="name grow">{{item.detail}}</view><button wx:if="{{match.clip&&videoURL}}" class="small" bindtap="watchSecond" data-second="{{item.second}}">看这一秒</button></view>
+          <view class="muted" wx:if="{{item.reason}}">{{item.reason}}</view>
+        </view>
+      </view>
+      <view class="sub" wx:if="{{room.done&&!room.sealed}}">{{match.kind==='twist'?'等朋友交卷，答案和依据会一起揭晓。':'选择已锁定，揭晓前只有你能看到。'}}</view>
+      <block wx:if="{{room.host}}">
+        <block wx:if="{{room.sealed}}">
+          <view class="flex again"><button class="primary" bindtap="again">{{match.kind==='twist'?'改题再考':match.kind==='exam'?'下一题':'再选一段'}}</button><button class="glass" data-to="games" bindtap="nav">换游戏</button></view>
+          <button wx:if="{{match.kind==='exam'}}" class="text" bindtap="editTwist">用这道题给朋友加一关</button>
+        </block>
+        <block wx:else>
+          <block wx:if="{{players.length===1}}">
+            <button wx:if="{{web}}" class="primary send" bindtap="share"><view class="icon send-out"/>邀请朋友接局</button>
+            <button wx:else class="primary send" open-type="share">微信邀请朋友</button>
+          </block>
+          <view class="flex center invite-actions">
+            <button wx:if="{{players.length===1}}" class="text" bindtap="copy">{{copied==='invite'?'已复制':'复制链接'}}</button>
+            <button wx:if="{{match.kind==='reel'&&(clipError||(!match.clip&&room.played.length))}}" class="text" bindtap="again">重新开局</button>
+            <button class="text" bindtap="nav" data-to="games">换游戏</button>
+          </view>
+        </block>
+      </block>
+      <block wx:elif="{{room.sealed}}">
+        <button wx:if="{{match.kind!=='reel'}}" class="glass send" bindtap="editTwist">我也出一题</button>
+        <view class="sub">{{match.kind==='reel'?'房主开下一局后，你会自动进入。':'出题会另开一间房。你可以回到这里继续玩。'}}</view>
+      </block>
+    </block>
     <block wx:elif="{{match.kind!=='daily'}}">
-      <view class="stage">
+      <view class="stage {{turn.solo?'alone':''}} {{room.sealed?'finished':''}}">
         <image class="backdrop" src="/art/{{match.kind}}.webp" webp="{{true}}" mode="aspectFill"/>
         <view class="shadow"/>
         <view class="front">
-          <view class="tiny">{{room.done?match.title:match.kind==='know'?'猜房主怎么选':match.kind==='number'?match.title:'比手感'}}　·　{{room.played.length}} / {{players.length}} 已玩</view>
-          <view class="h1">{{room.result|| (room.done?'等大家揭晓':room.sealed?'等下一局':match.prompt)}}</view>
-          <view class="muted">{{room.sealed?(room.done?(match.kind==='know'?match.prompt:(room.host?'再来一局，还是换个游戏？':'等房主开下一局，一起接着玩。')):'你进来时这局已结束，下一局全员参加。'):room.done?(players.length===1?'把这一局发给朋友，等他们来挑战。':'大家都玩完后自动揭晓。'):match.kind==='know'?(room.host?'选一个，让朋友猜你。':'猜猜房主会选哪一个。'):match.desc}}</view>
+          <view class="tiny">{{room.done?match.title:match.kind==='know'?'猜房主怎么选':match.kind==='number'?match.title:'比手感'}}　·　{{turn.caption}}</view>
+          <view class="h1">{{turn.heading}}</view>
+          <view wx:if="{{turn.missed}}" class="muted">房主开新局后，选项会自动出现。</view>
+          <view wx:elif="{{turn.waiting}}" class="muted">{{turn.solo?'把链接私发给朋友，选完就能揭晓。':'大家选完后，自动揭晓。'}}</view>
+          <view wx:elif="{{turn.number&&room.sealed}}" class="muted">{{turn.explanation}}</view>
+          <view wx:elif="{{room.sealed}}" class="muted">{{match.kind==='know'?match.prompt:room.host?'再来一局，还是换个游戏？':'等房主开下一局，一起接着玩。'}}</view>
+          <view wx:elif="{{room.done}}" class="muted">{{players.length===1?'把这一局发给朋友，等他们来挑战。':'大家都玩完后自动揭晓。'}}</view>
+          <view wx:elif="{{match.kind==='know'}}" class="muted">{{room.host?'选一个，让朋友猜你。':'猜猜房主会选哪一个。'}}</view>
+          <view wx:else class="muted">{{match.desc}}</view>
         </view>
       </view>
       <block wx:if="{{!room.done&&!room.sealed}}">
-        <button wx:if="{{match.kind==='clock'}}" class="primary timing {{running?'lit':''}}" bindtap="timer">{{running?'点我停下':'开始计时'}}</button>
-        <view wx:else class="flex answers"><button class="option" wx:for="{{match.choices}}" wx:key="value" bindtap="choose" data-value="{{item.value}}">{{item.label}}</button></view>
+        <button hover-class="pressed" hover-stay-time="70" wx:if="{{match.kind==='clock'}}" class="primary timing {{running?'lit':''}}" bindtap="timer">{{running?'点我停下':'开始计时'}}</button>
+        <view wx:else class="flex answers {{match.kind}}"><button hover-class="pressed" hover-stay-time="70" class="option {{picking!=null&&picking===item.value?'chosen':''}}" disabled="{{picking!=null&&picking!==item.value}}" aria-disabled="{{picking!=null?'true':'false'}}" aria-busy="{{picking!=null&&picking===item.value&&busy?'true':'false'}}" wx:for="{{match.choices}}" wx:key="value" bindtap="choose" data-value="{{item.value}}">{{item.label}}</button></view>
+        <view wx:if="{{picking!=null}}" class="pick-note"><view aria-hidden="true" class="icon time-ring"/>{{busy?'正在提交选牌…':'出牌结果待确认'}}</view>
       </block>
-      <view wx:if="{{room.rows.length}}" class="section">
-        <view class="heading">{{room.sealed?'本局结果':room.rows.length>1?'当前排名':'你的成绩'}}</view>
-        <view class="line {{item.id===me.id?'gold':''}}" wx:for="{{room.rows}}" wx:key="id">
-          <text class="place">{{item.place||'·'}}</text><text class="grow">{{item.name}}</text><text>{{item.detail}}</text><text class="suffix">{{item.note}}</text>
+      <view wx:if="{{turn.number&&!room.done&&!room.sealed&&picking==null}}" class="pick-rule">选好不能改，所有人选完才会翻牌。</view>
+      <view wx:if="{{turn.waiting}}" class="lock-strip">
+        <view class="icon locked" aria-hidden="true"/>
+        <view class="grow"><view class="name">你{{turn.choice}}</view><view class="sub">揭晓前，只有你能看到这张牌</view></view>
+        <view class="mini-card" aria-hidden="true"><view class="pip"/></view>
+      </view>
+      <view wx:elif="{{room.rows.length}}" class="section results">
+        <view class="heading"><text>{{room.sealed?'本局结果':room.rows.length>1?'当前排名':'你的成绩'}}</text>
+          <view wx:if="{{turn.record}}" class="series-record" aria-label="本房你与这位对手的双人别撞号战绩，含本局，{{turn.record}}">本房交手 · {{turn.record}}</view>
+        </view>
+        <view class="scoreboard {{turn.duel?'duel':''}}">
+          <view class="line score {{item.id===me.id?'gold':''}}" wx:for="{{turn.scores}}" wx:key="id">
+            <text wx:if="{{!turn.duel}}" class="place">{{item.place||'·'}}</text><text class="grow">{{item.name}}</text>
+            <view class="measurement">
+              <view class="reading">{{room.sealed&&match.kind==='number'?item.note:item.detail}}</view>
+              <view class="suffix">{{room.sealed&&match.kind==='number'?item.detail:item.note}}</view>
+            </view>
+          </view>
         </view>
       </view>
       <block wx:if="{{room.host}}">
-        <view class="flex again" wx:if="{{room.sealed}}"><button class="primary" bindtap="again">{{match.kind==='know'?'再出一题':'再来一局'}}</button><button class="glass" data-to="games" bindtap="nav">换游戏</button></view>
+        <view class="flex again" wx:if="{{room.sealed}}"><button hover-class="pressed" hover-stay-time="70" class="primary" bindtap="again"><view aria-hidden="true" class="icon rewind"/>{{match.kind==='know'?'再出一题':'再来一局'}}</button><button hover-class="pressed" hover-stay-time="70" class="glass" data-to="games" bindtap="nav">换游戏</button></view>
         <block wx:else>
           <block wx:if="{{room.done&&players.length===1}}">
-            <button wx:if="{{web}}" class="primary send" bindtap="share">挑战朋友</button>
-            <button wx:else class="primary send" open-type="share">微信邀请朋友</button>
+            <button hover-class="pressed" hover-stay-time="70" wx:if="{{web}}" class="primary send" bindtap="share"><view aria-hidden="true" class="icon send-out"/>挑战朋友</button>
+            <button hover-class="pressed" hover-stay-time="70" wx:else class="primary send" open-type="share"><view aria-hidden="true" class="icon send-out"/>微信邀请朋友</button>
           </block>
-          <view class="flex center"><button class="text" bindtap="copy">复制链接</button><button class="text" bindtap="nav" data-to="games">换游戏</button></view>
+          <view class="flex center invite-actions">
+            <button class="text with-icon" bindtap="copy"><view aria-hidden="true" class="icon {{copied==='invite'?'copy-done':'copy-link'}}"/>{{copied==='invite'?'已复制':'复制链接'}}</button>
+            <button wx:if="{{turn.solo&&web}}" class="text with-icon" bindtap="copyMuse"><view aria-hidden="true" class="icon {{copied==='muse'?'copy-done':'muse-note'}}"/>{{copied==='muse'?'已复制邀请语':'复制给 Muse'}}</button>
+            <button class="text" bindtap="nav" data-to="games">换游戏</button>
+          </view>
         </block>
       </block>
     </block>
-
+    <view wx:if="{{turn.next}}" class="next-round"><view class="icon time-ring" aria-hidden="true"/>{{turn.next}}</view>
+    <view wx:if="{{room.sealed&&friendName}}" class="friend-confirm"><view class="icon copy-done" aria-hidden="true"/>你和{{friendName}}已是好友</view>
+    <view wx:if="{{room.sealed&&opponent}}" class="line peer-quick">
+      <view class="grow"><view class="name">{{opponent.name}}</view><view class="sub">{{opponent.status==='pending'?'想加你为一拍好友':opponent.status==='sent'?'等对方接受':'下次可以直接约一局'}}</view></view>
+      <button class="small peer-add" disabled="{{opponent.status==='sent'}}" bindtap="friend" data-id="{{opponent.id}}"><view aria-hidden="true" class="icon {{opponent.status==='sent'?'copy-done':'invite-player'}}"/>{{opponent.status==='sent'?'已申请':opponent.status==='pending'?'接受好友':'加好友'}}</button>
+    </view>
   </block>
-  <view wx:elif="{{screen==='preview'}}" class="blank">
-    <image src="/art/meet.webp" class="banner" mode="aspectFill" webp="{{true}}"/>
+  <view wx:elif="{{screen==='preview'}}" class="blank {{preview.hand?'join-hand':''}}">
+    <image wx:if="{{preview.number}}" src="/art/number.webp" class="banner" mode="aspectFill" webp="{{true}}"/>
+    <image wx:else src="/art/meet.webp" class="banner" mode="aspectFill" webp="{{true}}"/>
     <view class="h1">{{preview.owner.name}} 邀你玩</view>
     <view class="muted">{{preview.title}} · 已有 {{preview.count}} 人</view>
+    <view class="sub" wx:if="{{preview.rule}}">{{preview.rule}}</view>
+    <view class="late-note" wx:if="{{preview.waitNext}}"><view class="icon time-ring" aria-hidden="true"/>本局已揭晓，加入后从下一局开始</view>
     <input placeholder="{{me.name}}（可改昵称）" data-field="name" bindinput="field" maxlength="12" />
-    <button class="primary" bindtap="accept">加入房间</button>
-    <view class="sub">房间里的人可以看到你的昵称和本局成绩</view>
+    <block wx:if="{{preview.hand}}">
+      <view class="sub join-privacy">房间里的人能看到你的昵称和本局成绩</view>
+      <view class="join-action">选牌并加入<text>选好不能改</text></view>
+      <view class="flex answers number">
+        <button hover-class="pressed" hover-stay-time="70" class="option {{picking!=null&&picking===item.value?'chosen':''}}" wx:for="{{preview.hand.choices}}" wx:key="value" aria-label="选 {{item.label}} 并加入房间" aria-disabled="{{picking!=null?'true':'false'}}" aria-busy="{{picking===item.value&&busy?'true':'false'}}" disabled="{{picking!=null&&picking!==item.value}}" data-value="{{item.value}}" bindtap="joinNumber">{{item.label}}</button>
+      </view>
+      <view wx:if="{{picking!=null}}" class="pick-note"><view class="icon time-ring" aria-hidden="true"/>{{busy?'正在提交选牌…':'出牌结果待确认'}}</view>
+      <button wx:else class="text join-alone" bindtap="accept">先加入，稍后选牌</button>
+    </block>
+    <block wx:else>
+      <button hover-class="pressed" hover-stay-time="70" class="primary" bindtap="accept"><view aria-hidden="true" class="icon enter-room"/>加入房间</button>
+      <view class="sub">房间里的人可以看到你的昵称和本局成绩</view>
+    </block>
   </view>
-  <view wx:elif="{{screen==='join'}}" class="section"><view class="h1">朋友给的房间码</view><input data-field="code" placeholder="填房间码，或粘贴邀请链接" bindinput="field" bindconfirm="join"/><button class="primary" bindtap="join">查看邀请</button></view>
+  <view wx:elif="{{screen==='join'}}" class="section"><view class="h1">朋友给的房间码</view><input data-field="code" placeholder="填房间码，或粘贴邀请链接" bindinput="field" bindconfirm="join"/><button hover-class="pressed" hover-stay-time="70" class="primary" bindtap="join">查看邀请</button></view>
   <block wx:elif="{{screen==='members'||screen==='invite'}}">
-    <view wx:if="{{room.host}}" class="blank">
+    <view wx:if="{{canInvite}}" class="blank">
       <button class="code" data-kind="room" bindtap="copy">{{codeText}}</button>
       <view class="sub">房间码 · 拿到链接或房间码的人可以加入</view>
-      <button wx:if="{{web}}" class="primary send" bindtap="share">邀请朋友</button><button wx:else class="primary send" open-type="share">微信邀请朋友</button>
-      <button class="text" bindtap="copy">复制邀请链接</button>
+      <button hover-class="pressed" hover-stay-time="70" wx:if="{{web}}" class="primary send" bindtap="share"><view aria-hidden="true" class="icon send-out"/>邀请朋友</button><button hover-class="pressed" hover-stay-time="70" wx:else class="primary send" open-type="share"><view aria-hidden="true" class="icon send-out"/>微信邀请朋友</button>
+      <button class="text with-icon" bindtap="copy"><view aria-hidden="true" class="icon {{copied==='invite'?'copy-done':'copy-link'}}"/>{{copied==='invite'?'已复制':'复制邀请链接'}}</button>
     </view>
-    <block wx:if="{{room.host&&available.length}}">
+    <block wx:if="{{canInvite&&available.length}}">
       <view class="heading">我的朋友</view>
-      <view class="line" wx:for="{{available}}" wx:key="id"><text class="grow">{{item.name}}</text><button class="small" disabled="{{item.invited}}" data-id="{{item.id}}" bindtap="invite">{{item.invited?'已邀请':'邀请'}}</button></view>
+      <view class="line" wx:for="{{available}}" wx:key="id"><text class="grow">{{item.name}}</text><button hover-class="pressed" hover-stay-time="70" class="small" disabled="{{item.invited}}" data-id="{{item.id}}" bindtap="invite">{{item.invited?'已邀请':'邀请'}}</button></view>
     </block>
     <view class="heading">在房间里 · {{players.length}} 人</view>
     <view class="line" wx:for="{{players}}" wx:key="id">
       <text class="grow">{{item.name}}{{item.me?'（我）':''}}{{item.host?' · 房主':''}}</text>
-      <button wx:if="{{!item.me}}" class="small" disabled="{{item.status==='friend'||item.status==='sent'}}" bindtap="friend" data-id="{{item.id}}">{{item.status==='friend'?'已是好友':item.status==='sent'?'已申请':item.status==='pending'?'接受好友':'加好友'}}</button>
+      <button hover-class="pressed" hover-stay-time="70" wx:if="{{!item.me}}" class="small" disabled="{{item.status==='friend'||item.status==='sent'}}" bindtap="friend" data-id="{{item.id}}">{{item.status==='friend'?'已是好友':item.status==='sent'?'已申请':item.status==='pending'?'接受好友':'加好友'}}</button>
     </view>
     <view class="flex center"><button wx:if="{{room.host}}" class="text" bindtap="rotate">更换房间码</button><button class="text danger" bindtap="leave">{{room.host?'解散房间':'退出房间'}}</button></view>
   </block>
@@ -121,88 +266,369 @@
       <view class="line" wx:for="{{item.rows}}" wx:for-item="row" wx:key="id"><text class="grow">{{row.name}}</text>{{row.detail}}　{{row.note}}</view>
     </view>
   </block>
+  <block wx:elif="{{screen==='trial'}}">
+    <view class="stage trial-art">
+      <image class="backdrop" src="/art/number.webp" webp="{{true}}" mode="aspectFill"/>
+      <view class="shadow"/>
+      <view class="front"><view class="tiny">一拍 · 和朋友玩一局</view>
+        <view class="h1">你敢选 5 吗？</view>
+        <view class="muted">没人和你选一样的数，就得这个分。<text>撞号的人都得 0 分，最高分赢。</text></view>
+      </view>
+    </view>
+    <view class="hand-area">
+    <view class="heading"><view class="label"><view aria-hidden="true" class="icon hand-icon"/>先选一张牌</view></view>
+    <view class="flex answers number">
+      <button hover-class="pressed" class="option {{picking!=null&&picking===item.value?'chosen':''}}" disabled="{{picking!=null&&picking!==item.value}}" aria-disabled="{{picking!=null?'true':'false'}}" aria-busy="{{picking!=null&&picking===item.value&&busy?'true':'false'}}" wx:for="{{trial.choices}}" wx:key="value" data-value="{{item.value}}" bindtap="firstNumber">{{item.label}}</button>
+    </view>
+        <view wx:if="{{picking!=null}}" class="pick-note"><view aria-hidden="true" class="icon time-ring"/>{{busy?'正在提交选牌…':'出牌结果待确认'}}</view>
+    <view class="sub trial-tip">点牌就开局，选好不能改。把链接发给朋友，选完一起揭晓。</view>
+    <button class="text muted" bindtap="home">去大厅选别的游戏 ›</button>
+    </view>
+  </block>
+  <block wx:elif="{{screen==='contact'}}">
+    <view class="stage profile-sky">
+      <image class="backdrop" src="/art/meet.webp" webp="{{true}}" mode="aspectFill"/><view class="shadow"/>
+      <view class="front"><view class="tiny">一拍 · 好友卡</view>
+        <view class="h1">{{contact.name}}</view>
+        <view class="muted">{{contact.status==='self'?'这是你自己的好友卡':contact.status==='friend'?'你们已经是一拍好友':contact.status==='sent'?'申请已发出，等对方接受':contact.status==='pending'?'想加你为一拍好友':'成为好友，下次直接约一局'}}</view>
+      </view>
+    </view>
+    <block wx:if="{{contact.status==='new'||contact.status==='pending'}}">
+      <view class="sub trial-tip">对方会看到你在一拍的昵称「{{me.name}}」。双方同意后成为一拍好友。</view>
+      <button class="primary send" hover-class="pressed" bindtap="visitCard"><view aria-hidden="true" class="icon add-dark"/>{{contact.status==='pending'?'接受好友申请':'发送好友申请'}}</button>
+    </block>
+    <button wx:else class="primary send" hover-class="pressed" bindtap="toFriends">查看我的朋友</button>
+    <button class="text muted" bindtap="home">回到大厅</button>
+  </block>
+  <block wx:elif="{{screen==='card'}}">
+    <view class="pass">
+      <image class="pass-bg" src="/art/meet.webp" webp="{{true}}" mode="aspectFill"/>
+      <view class="pass-text"><view class="tiny">一拍 · 好友卡</view><view class="h1">{{me.name}}</view></view>
+      <image wx:if="{{friendQR}}" class="pass-qr" src="{{friendQR}}" mode="aspectFit" aria-label="扫码加我为一拍好友"/>
+      <view class="sub">{{web?'扫码或打开链接向我发申请':'收到卡片的朋友可以向我发申请'}}<text>我同意后才成为好友</text></view>
+    </view>
+    <button wx:if="{{web}}" class="primary send" hover-class="pressed" bindtap="shareCard"><view aria-hidden="true" class="icon send-out"/>分享好友卡</button>
+    <button wx:else class="primary send" open-type="share"><view aria-hidden="true" class="icon send-out"/>微信分享好友卡</button>
+    <view class="flex center"><button class="text with-icon" bindtap="copy" data-kind="friendLink"><view aria-hidden="true" class="icon {{copied==='friendLink'?'copy-done':'copy-link'}}"/>{{copied==='friendLink'?'已复制':'复制好友链接'}}</button><button class="text danger" bindtap="withdrawCard">收回好友卡</button></view>
+  </block>
   <block wx:elif="{{screen==='friends'}}">
-    <view class="heading">加朋友</view><view class="sub">我的好友码　{{me.code}}　<text bindtap="copy" data-kind="player" class="gold">复制</text></view>
-    <view class="flex"><input data-field="friend" placeholder="输入对方的好友码" maxlength="9" bindinput="field" bindconfirm="friend"/><button class="small" bindtap="friend">发申请</button></view>
-    <view wx:for="{{others}}" wx:key="id" class="line"><text class="grow">{{item.name}}</text><button class="small" disabled="{{item.status==='sent'}}" data-id="{{item.id}}" bindtap="friend">{{item.status==='sent'?'已申请':'接受'}}</button><button class="text" bindtap="friend" data-id="{{item.id}}" data-action="remove">{{item.status==='sent'?'撤回':'忽略'}}</button></view>
+    <button class="line pass-entry" hover-class="pressed" bindtap="friendCard"><view aria-hidden="true" class="icon pass-icon"/>
+      <view class="grow"><view class="name">我的好友卡</view><view class="sub">{{web?'发链接或面对面扫码':'发给微信里的朋友'}}</view></view>
+      <text class="gold">去分享</text><view class="chevron"/>
+    </button>
+    <view class="heading">加朋友</view><view class="sub flex">我的好友码　{{me.code}}<button bindtap="copy" data-kind="player" class="text with-icon"><view class="icon copy-link" aria-hidden="true"/>复制</button></view>
+    <view class="flex"><input data-field="friend" placeholder="好友码或好友链接" maxlength="256" bindinput="field" bindconfirm="friend"/><button hover-class="pressed" hover-stay-time="70" class="small" bindtap="friend">发申请</button></view>
+    <view wx:for="{{others}}" wx:key="id" class="line"><text class="grow">{{item.name}}</text><button hover-class="pressed" hover-stay-time="70" class="small" disabled="{{item.status==='sent'}}" data-id="{{item.id}}" bindtap="friend">{{item.status==='sent'?'已申请':'接受'}}</button><button class="text" bindtap="friend" data-id="{{item.id}}" data-action="remove">{{item.status==='sent'?'撤回':'忽略'}}</button></view>
     <view class="heading">我的朋友 · {{friends.length}}</view>
     <view class="muted" wx:if="{{!friends.length}}">可以直接邀请朋友进房，玩过再加。</view>
-    <button class="primary send" wx:if="{{!friends.length}}" bindtap="create">开房间</button>
-    <view class="line" wx:for="{{friends}}" wx:key="id"><text class="grow">{{item.name}}</text><button class="small" bindtap="create" data-friend="{{item.id}}">一起玩</button><button class="text muted" data-id="{{item.id}}" data-action="remove" bindtap="friend">移除</button></view>
+    <button hover-class="pressed" hover-stay-time="70" class="primary send" wx:if="{{!friends.length}}" bindtap="create">开房间</button>
+    <view class="line" wx:for="{{friends}}" wx:key="id"><text class="grow">{{item.name}}</text><button hover-class="pressed" hover-stay-time="70" class="small" bindtap="create" data-friend="{{item.id}}">一起玩</button><button class="text muted" data-id="{{item.id}}" data-action="remove" bindtap="friend">移除</button></view>
   </block>
   <block wx:elif="{{screen==='profile'}}">
     <view class="heading">大家怎么叫你？</view>
-    <view class="flex"><input data-field="name" value="{{me.name}}" maxlength="12" bindinput="field" bindconfirm="profile"/><button class="small" bindtap="profile">保存</button></view>
+    <view class="flex"><input data-field="name" value="{{me.name}}" maxlength="12" bindinput="field" bindconfirm="profile"/><button hover-class="pressed" hover-stay-time="70" class="small" bindtap="profile">保存</button></view>
+    <button class="line" wx:if="{{web&&accountEnabled}}" bindtap="account"><view class="grow"><view class="name">登录与同步</view><view class="sub">添加设备、切换账号或找回记录</view></view><view class="chevron"/></button>
     <button class="line" data-kind="player" bindtap="copy">好友码 · {{me.code}}<text class="gold">复制</text></button>
     <button class="line" data-to="friends" bindtap="nav">我的朋友<text class="arr">›</text></button>
     <button class="line" data-to="agent" bindtap="nav">个人 Agent<text class="arr">{{agent?agent.name:'连接'}} ›</text></button>
     <button class="line" wx:if="{{web}}" bindtap="reports">战报与自动跟赛<text class="arr">›</text></button>
     <button class="line" wx:if="{{web}}" bindtap="more">全部游戏与创作工坊<text class="arr">›</text></button>
-    <view class="sub">当前身份保存在本{{web?'浏览器':'机小程序'}}。清除本地数据或切换设备可能失去访问权限。</view>
+    <view wx:if="{{!accountEnabled}}" class="sub">当前身份保存在本{{web?'浏览器':'机小程序'}}。清除本地数据或切换设备可能失去访问权限。</view>
+  </block>
+  <block wx:elif="{{screen==='account'&&web}}">
+    <view wx:if="{{loginError}}" class="muted danger" role="alert">{{loginError}}</view>
+    <view wx:if="{{!accountState}}" class="section">
+      <view wx:if="{{busy}}" class="sub">正在核对登录设备…</view>
+      <button wx:else class="text" data-action="devices" bindtap="accountChoice">重新加载</button>
+    </view>
+    <block wx:elif="{{accountState.mode==='devices'}}">
+      <view class="sync-head">
+        <view class="tiny">当前玩家</view><view class="h1">{{me.name}}</view>
+        <view class="muted">房间、好友和成绩会自动同步。</view>
+      </view>
+      <view class="list-panel">
+        <button class="line" data-action="add" bindtap="accountChoice"><view class="grow"><view class="name">添加设备</view><view class="sub">让另一台设备登录「{{me.name}}」</view></view><view class="chevron"/></button>
+        <button class="line" data-action="request" bindtap="accountChoice"><view class="grow"><view class="name">在这里登录已有账号</view><view class="sub">获取登录码，在原设备确认</view></view><view class="chevron"/></button>
+      </view>
+      <view class="heading">登录设备 · {{accountState.devices.length}}<button class="text" data-action="devices" bindtap="accountChoice">刷新</button></view>
+      <view class="list-panel">
+        <view class="line" wx:for="{{accountState.pending}}" wx:key="id">
+          <view class="grow">{{item.device}}<view class="sub">等待新设备确认</view></view>
+          <button class="text" data-action="withdraw" data-id="{{item.id}}" bindtap="accountChoice">撤回</button>
+        </view>
+        <view class="line" wx:for="{{accountState.devices}}" wx:key="id">
+          <view class="grow">{{item.device}}<view class="sub">{{item.date}} 登录</view></view>
+          <text wx:if="{{item.current}}" class="gold">本设备</text>
+          <button wx:else class="text danger" data-id="{{item.id}}" data-action="revoke" bindtap="accountChoice">移除</button>
+        </view>
+      </view>
+      <view class="heading">账号找回</view>
+      <view class="sub">如果所有设备都退出，需要用找回码登录。请提前保存在密码管理器里。</view>
+      <view class="flex"><button class="text" data-action="backup" bindtap="accountChoice">{{accountState.backedUp?'重新生成找回码':'生成找回码'}}</button><button class="text" data-action="restore" bindtap="accountChoice">已有找回码</button></view>
+      <button class="text danger" data-action="logout" bindtap="accountChoice">退出本设备</button>
+    </block>
+    <block wx:elif="{{accountState.mode==='add'}}">
+      <view class="h1">在另一台设备打开一拍</view>
+      <view class="muted">进入「我的 → 登录与同步」，点「在这里登录已有账号」，把显示的 8 位数字填在这里。</view>
+      <input data-field="login" placeholder="新设备上的登录码" maxlength="9" bindinput="field"/>
+      <button hover-class="pressed" hover-stay-time="70" class="primary" data-action="approve" bindtap="accountChoice">允许登录「{{me.name}}」</button>
+      <view class="sub">仅限自己的设备。不要使用朋友或 Agent 发来的号码。</view>
+    </block>
+    <block wx:elif="{{accountState.mode==='request'}}">
+      <block wx:if="{{accountState.expired}}">
+        <button hover-class="pressed" hover-stay-time="70" class="primary" data-action="request" bindtap="accountChoice">重新获取登录码</button>
+      </block>
+      <block wx:elif="{{accountState.name}}">
+        <view class="h1">登录「{{accountState.name}}」？</view>
+        <view class="muted">原设备已确认。当前玩家「{{me.name}}」的记录不会合并。若未在其他设备登录，请先保存找回码，否则可能无法再访问。</view>
+        <button hover-class="pressed" hover-stay-time="70" class="primary" data-action="login" bindtap="accountChoice">确认登录</button>
+      </block>
+      <block wx:else>
+        <view class="h1">请在原设备确认</view>
+        <view class="muted">打开「我的 → 登录与同步 → 添加设备」，输入下方登录码。</view>
+        <view class="login-number" aria-live="polite">{{accountState.code}}</view>
+        <view class="sub">5 分钟内有效。不要把登录码发给别人或 Agent。</view>
+      </block>
+      <button class="text" bindtap="back">取消登录</button>
+    </block>
+    <block wx:elif="{{accountState.mode==='approve'}}">
+      <view class="h1">请回到新设备</view>
+      <view class="muted">在新设备上核对昵称，点「确认登录」就能同步。两台设备都可以继续使用。</view>
+      <button hover-class="pressed" hover-stay-time="70" class="primary" data-action="devices" bindtap="accountChoice">查看登录设备</button>
+      <button class="text" data-action="withdraw" data-id="{{accountState.approval}}" bindtap="accountChoice">撤回待确认的登录</button>
+    </block>
+    <block wx:elif="{{accountState.mode==='backup'}}">
+      <view class="h1">请保存找回码</view>
+      <view class="muted">只显示这一次。任何拿到它的人都能登录并让其他设备退出。</view>
+      <view class="backup-value" user-select="{{true}}">{{accountState.code}}</view>
+      <button hover-class="pressed" hover-stay-time="70" class="primary" data-action="copyBackup" bindtap="accountChoice">复制找回码</button>
+      <button class="text" data-action="devices" bindtap="accountChoice">已保存，返回</button>
+    </block>
+    <block wx:elif="{{accountState.mode==='restore'}}">
+      <view class="h1">用找回码登录</view>
+      <view class="muted">登录后，该账号的所有原设备都会退出，找回码也会失效。</view>
+      <input data-field="backup" password="{{true}}" placeholder="粘贴找回码" bindinput="field"/>
+      <button hover-class="pressed" hover-stay-time="70" class="primary" data-action="recover" bindtap="accountChoice">找回账号</button>
+    </block>
+  </block>
+  <block wx:elif="{{screen==='suggestion'}}">
+    <view class="stage suggestion-art">
+      <image class="backdrop" src="/art/{{suggested.image}}.webp" webp="{{true}}" mode="aspectFill"/>
+      <view class="shadow"/>
+      <view class="front"><view class="tiny">{{suggested.duo?'两个人玩':suggested.kind==='daily'?'七天赛':'一局小游戏'}}</view>
+        <view class="h1">{{suggested.title}}</view><view class="muted">{{suggested.desc}}</view></view>
+    </view>
+    <view class="sub">开房后由你决定邀请谁。</view>
+    <button class="primary send" bindtap="game" data-game="{{suggested.id}}">{{suggested.id==='twist'?'先写一道题':'开一间房'}}</button>
+    <button class="text" bindtap="home">看看其他玩法</button>
   </block>
   <block wx:elif="{{screen==='agent'}}">
-    <view class="h1">{{agent?agent.name:'让 Agent 跟赛'}}</view>
-    <view class="muted">在每场每日赛里单独授权。Agent 可以代记你的成绩、看排名和战报。自动投递需要你的 Agent 支持调度。</view>
-    <block wx:if="{{!agent}}"><view class="sub">让个人 Agent 读取一拍的 SKILL.md，申请连接码。</view>
+    <button class="line" wx:if="{{web&&accountEnabled}}" bindtap="account"><view class="grow">当前玩家 · {{me.name}}<view class="sub">更换设备时先核对玩家身份</view></view><text class="gold">登录与同步 ›</text></button>
+    <view class="h1">{{agent?agent.name+' · 已连接':'让 Agent 帮你约一局'}}</view>
+    <view class="muted">问它今天玩什么，或让它为你和朋友挑一局。答题和每日赛跟赛都要单独授权。</view>
+    <block wx:if="{{!agent}}">
       <button class="text" bindtap="copy" data-kind="skill">复制接入指令</button>
-      <input data-field="pin" placeholder="个人 Agent 给你的连接码" bindinput="field"/><button class="primary" bindtap="connect">确认连接</button>
+      <view wx:if="{{pinHint}}" class="handshake">已带入临时码 · 仅确认自己刚申请的连接</view>
+      <input data-field="pin" value="{{pinHint}}" placeholder="个人 Agent 给你的连接码" bindinput="field"/><button hover-class="pressed" hover-stay-time="70" class="primary" bindtap="connect">确认连接</button>
     </block>
-    <block wx:else><button class="line" bindtap="social">好友与对局概况<text class="gold">{{social?'关闭授权':'打开授权'}}</text></button><button class="line danger" bindtap="unlink">断开 Agent</button></block>
+    <block wx:else>
+      <view class="plan-box" wx:for="{{playPlans}}" wx:key="id">
+        <view class="gold tiny">等你确认 · 还没发出</view>
+        <view class="plan-title">约{{item.recipients}}玩「{{item.title}}」</view>
+        <view wx:if="{{item.question}}" class="plan-challenge">
+          <view>{{item.question}}</view><view>{{item.options}}</view>
+          <view class="sub">答案 {{item.answer}}　{{item.why}}</view>
+        </view>
+        <view class="sub">确认后开新房，朋友会在一拍里收到邀请。</view>
+        <view class="flex plan-actions"><button class="primary" bindtap="decidePlan" data-id="{{item.id}}" data-choice="approve">确认邀请</button><button class="glass" bindtap="decidePlan" data-id="{{item.id}}" data-choice="cancel">取消</button></view>
+      </view>
+      <view class="agent-idea">
+        <view class="name">{{social?'我和朋友上次玩了什么？这次换个玩法。':'两个人，想试试谁的助手更会做决定。'}}</view>
+        <button class="text" bindtap="copySuggestions">复制给 Agent</button>
+      </view>
+      <button class="line" bindtap="social">好友与对局概况<text class="gold">{{social?'关闭授权':'打开授权'}}</text></button>
+      <view class="sub" wx:if="{{!social}}">开启后可根据共同玩过的游戏推荐，也能帮你拟邀请。发出前由你确认。</view>
+      <block wx:else>
+        <view class="heading agent-friends">允许直接邀请</view>
+        <view class="muted">只对选中的好友生效。授权后，{{agent.name}} 可以开新房并发站内邀请，无需你逐次确认。</view>
+        <view class="line" wx:for="{{playFriends}}" wx:key="id">
+          <view class="grow"><view class="name">{{item.name}}</view><view class="sub">{{item.direct?'可直接邀请':'每次由你确认'}}</view></view>
+          <button class="{{item.direct?'text':'small'}}" data-id="{{item.id}}" bindtap="inviteRight">{{item.direct?'撤销代邀':'允许代邀'}}</button>
+        </view>
+        <view wx:if="{{!playFriends.length}}" class="sub">还没有一拍好友。和朋友玩完一局就能加好友。</view>
+      </block>
+      <button class="line danger" bindtap="unlink">断开 Agent</button>
+    </block>
+    <button wx:if="{{web}}" class="{{agent?'primary':'text'}}" bindtap="home">去大厅玩一局</button>
+  </block>
+  <block wx:elif="{{screen==='alerts'&&daily.joined}}">
+    <view class="stage dispatch">
+      <image class="backdrop" src="/art/{{daily.image}}.webp" webp="{{true}}" mode="aspectFill"/>
+      <view class="shadow"/>
+      <view class="front">
+        <view class="flex snapshot-head">
+          <view class="tiny grow">{{showLatest?daily.latest.day:match.title}} · {{showLatest?daily.latest.label:'当前排名'}}</view>
+          <button wx:if="{{daily.latest}}" class="snapshot-link" hover-class="pressed" bindtap="toggleSnapshot">{{showLatest?'回到排名':'看最近战报'}}</button>
+        </view>
+        <view class="h1">{{showLatest?daily.latest.headline:daily.summary}}</view>
+        <view class="muted" wx:if="{{showLatest}}">{{daily.latest.detail}}</view>
+        <view class="gold" wx:if="{{showLatest?daily.latest.hint:daily.chase}}">{{showLatest?daily.latest.hint:daily.chase}}</view>
+        <view wx:elif="{{!showLatest}}" class="muted">{{daily.relay.ready?'今天还没结算':'两人参赛后开始生成战报'}}</view>
+      </view>
+    </view>
+    <view class="heading">站内战报<text class="sub">{{daily.zone}}</text></view>
+    <view class="list-panel plan-rows">
+      <view class="line" wx:for="{{daily.relay.plans}}" wx:key="kind">
+        <button class="grow flex plan-toggle" aria-label="{{item.label}}" aria-pressed="{{item.enabled?'true':'false'}}" data-kind="{{item.kind}}" bindtap="togglePlan">
+          <view class="switch {{item.enabled?'on':''}}"><view/></view>{{item.label}}
+        </button>
+        <picker wx:if="{{item.enabled&&!web}}" mode="time" value="{{item.atTime}}" data-kind="{{item.kind}}" bindchange="selectTime"><view class="clock-choice">{{item.atTime}}</view></picker>
+        <input wx:elif="{{item.enabled}}" aria-label="{{item.label}}时间" data-field="{{item.kind}}At" value="{{item.atTime}}" bindinput="field" maxlength="5"/>
+        <text class="sub" wx:else>已关闭</text>
+      </view>
+    </view>
+    <button wx:if="{{editingPlan}}" class="primary send" hover-class="pressed" bindtap="savePlans">保存战报时间</button>
+    <view wx:else class="sub next">{{daily.relay.summary}}{{daily.week.state==='playing'?' · 周报按赛制结算':''}}</view>
+    <view class="heading">私聊提醒<text class="sub">{{daily.relay.status}}</text></view>
+    <view class="relay-panel">
+      <block wx:if="{{daily.tracking}}">
+        <view class="name">{{agent.name}} · {{daily.readOnly?'只读战报':'可代记与调时'}}</view>
+        <view class="pulse-log">
+          <view>上次检查<text>{{daily.relay.checked||'等待首次检查'}}</text></view>
+          <view wx:if="{{!daily.readOnly}}">上次报分<text>{{daily.relay.synced||'尚未代记'}}</text></view>
+          <view>投递回执<text>{{daily.relay.ack||'暂未收到'}}</text></view>
+        </view>
+        <view class="sub">本机时间 · 投递回执不代表已读。</view>
+        <block wx:if="{{daily.relay.active&&!editingPlan}}">
+          <button class="primary send" hover-class="pressed" bindtap="copyTask">复制任务给 Muse</button>
+          <view class="sub">{{daily.localOnly?'本机联调仅限本机 Agent，云端无法访问。':'只发到自己的私聊，等 Muse 确认下次执行时间。'}}</view>
+        </block>
+        <view class="access-row">
+          <button class="text" bindtap="track" data-scope="{{daily.readOnly?'full':'read'}}">{{daily.readOnly?'允许代记与调时':'改为只读'}}</button>
+          <button class="text danger" bindtap="track" data-scope="stop">停止本场跟赛</button>
+        </view>
+      </block>
+      <block wx:else>
+        <view class="name">{{agent?agent.name+' · 已连接':'让 Muse 私信我'}}</view>
+        <view class="sub">{{agent?'先只读本场排名和战报，代记成绩需另行开启。':'先连接个人 Agent，再单独授权本场。'}}站内出报和私聊推送需要分别设置。</view>
+        <button class="glass send" hover-class="pressed" data-scope="read" bindtap="track">{{agent?'授权只读战报':'连接个人 Agent'}}</button>
+        <button class="sample-link" hover-class="pressed" bindtap="copySample">复制虚构示例，去 Muse 试卡</button>
+      </block>
+    </view>
+  </block>
+  <block wx:elif="{{screen==='twist'}}">
+    <view class="h1">给朋友的 Agent 出一题</view>
+    <view class="muted">写一道二选一，先定好答案。题目会交给对方的助手，别放隐私信息。</view>
+    <button class="text" bindtap="sampleTwist">试试「合照能发吗」</button>
+    <textarea class="question-input" data-field="question" value="{{draft.question}}" placeholder="写下题目和限制条件" maxlength="150" bindinput="field" />
+    <view class="key-row"><text>A</text><input data-field="a" value="{{draft.a}}" maxlength="40" placeholder="第一个选项" bindinput="field"/></view>
+    <view class="key-row"><text>B</text><input data-field="b" value="{{draft.b}}" maxlength="40" placeholder="另一个选项" bindinput="field"/></view>
+    <view class="heading">哪个答案算过关？</view>
+    <view class="flex">
+      <button class="{{keyIndex===0?'primary':'glass'}}" bindtap="keyChoice" data-index="0">选 A</button>
+      <button class="{{keyIndex===1?'primary':'glass'}}" bindtap="keyChoice" data-index="1">选 B</button>
+    </view>
+    <input data-field="why" value="{{draft.why}}" maxlength="100" placeholder="补一句理由（可选，揭晓后可见）" bindinput="field"/>
+    <button class="primary send" bindtap="submitTwist">{{room&&!room.host?'锁定答案，新开一间房':'锁定答案，开始挑战'}}</button>
   </block>
   <block wx:elif="{{screen==='custom'}}">
     <view class="h1">让朋友猜你</view><view class="muted">你先选答案。全员选好再一起揭晓。</view>
     <input data-field="question" placeholder="周末只够去一个地方，你猜我选哪？" maxlength="32" bindinput="field"/>
     <view class="flex"><input data-field="a" maxlength="8" placeholder="选项 A" bindinput="field"/><input data-field="b" maxlength="8" placeholder="选项 B" bindinput="field"/></view>
-    <button class="primary send" bindtap="submitCustom">用这道题开局</button>
+    <button hover-class="pressed" hover-stay-time="70" class="primary send" bindtap="submitCustom">用这道题开局</button>
   </block>
   <block wx:elif="{{screen==='metric'}}">
     <view class="h1">每天比什么？</view>
     <input data-field="title" maxlength="24" placeholder="比如，今天谁跳绳最多" bindinput="field"/>
     <input data-field="unit" maxlength="8" placeholder="单位，比如 次" bindinput="field"/>
     <button class="line" bindtap="toggleRule">赢的条件<text class="gold">{{low?'越少越好':'越多越好'}} ⇄</text></button>
-    <button class="primary send" bindtap="submitMetric">发起七天赛</button>
+    <button hover-class="pressed" hover-stay-time="70" class="primary send" bindtap="submitMetric">发起七天赛</button>
   </block>
-  <view class="section" wx:if="{{(screen==='room'||screen==='race')&&daily}}">
-    <view class="h1">{{match.title}}</view>
+  <view class="section daily" wx:if="{{(screen==='room'||screen==='race')&&daily}}">
+    <view class="stage">
+      <image class="backdrop" src="/art/{{daily.image}}.webp" webp="{{true}}" mode="aspectFill"/>
+      <view class="shadow"/>
+      <view class="front">
+        <view wx:if="{{daily.joined&&!daily.closed}}" class="tiny">{{match.title}} · {{daily.day}}</view>
+        <view class="h1">{{daily.joined&&!daily.closed?(daily.week.headline||daily.summary||match.title):match.title}}</view>
+        <view wx:if="{{daily.chase}}" class="gold">{{daily.chase}}</view>
+      </view>
+    </view>
     <view wx:if="{{daily.closed}}" class="muted">这场比赛已结束</view>
     <block wx:elif="{{!daily.joined}}">
       <view class="muted">{{daily.eligible?match.desc+'。参赛者互相可见成绩。':'这场比赛已经锁定名单。'}}</view>
-      <button wx:if="{{daily.eligible}}" class="primary send" bindtap="enroll">参加这场比赛</button>
+      <button hover-class="pressed" hover-stay-time="70" wx:if="{{daily.eligible}}" class="primary send" bindtap="enroll">参加这场比赛</button>
     </block>
     <block wx:else>
-      <view class="muted">{{daily.week.headline||daily.summary||match.desc||'今日排名'}}</view>
-      <view wx:if="{{daily.chase}}" class="gold">{{daily.chase}}</view>
       <view class="sub" wx:if="{{daily.rows.length===1}}">等第二人点「参加这场比赛」就能开始记分。</view>
-      <view class="heading">{{daily.day}}<text class="sub">今日排名</text></view>
-      <view class="line {{item.id===me.id?'gold':''}}" wx:for="{{daily.rows}}" wx:key="id"><text class="place">{{item.place||'·'}}</text><text class="grow">{{item.name}}</text>{{item.valueText}}</view>
-      <view class="flex" wx:if="{{daily.canRecord}}"><input type="digit" data-field="amount" placeholder="今日累计（{{match.unit}}）" bindinput="field" bindconfirm="record"/><button class="small" bindtap="record">记下成绩</button></view>
-      <view wx:if="{{daily.week.completed}}" class="heading">本周胜场</view>
-      <view wx:if="{{daily.week.completed}}" class="line" wx:for="{{daily.standings}}" wx:key="id"><text class="grow">{{item.id===me.id?'你':item.name}}</text>{{item.value}} 胜</view>
-      <button class="line" bindtap="track">个人 Agent<text class="gold">{{daily.tracking?'停止跟赛':'委托跟赛'}} ›</text></button>
+      <view class="heading">{{daily.week.state==='closing'?'最后一天排名':'今日排名'}}<text class="sub">{{daily.rows.length===1?'等待开赛':'暂未结算'}}</text></view>
+      <view class="scoreboard">
+        <view class="line score {{item.id===me.id?'gold':''}}" wx:for="{{daily.rows}}" wx:key="id"><text wx:if="{{!turn.duel}}" class="place">{{item.place||'·'}}</text><text class="grow">{{item.name}}</text><text class="reading">{{item.valueText}}</text></view>
+      </view>
+      <view class="flex" wx:if="{{daily.canRecord}}"><input type="digit" data-field="amount" placeholder="今日累计（{{match.unit}}）" bindinput="field" bindconfirm="record"/><button hover-class="pressed" hover-stay-time="70" class="small" bindtap="record">记下成绩</button></view>
+      <view wx:if="{{daily.week.completed>0}}" class="heading">本周胜场</view>
+      <view wx:if="{{daily.week.completed>0}}" class="line" wx:for="{{daily.standings}}" wx:key="id"><text class="grow">{{item.id===me.id?'你':item.name}}</text>{{item.value}} 胜</view>
+      <button class="line relay-entry" bindtap="alerts">
+        <view class="grow"><view class="name">战报与提醒</view><view class="sub">{{daily.relay.summary}}</view></view>
+        <text class="gold">{{daily.tracking?daily.relay.status:'设置'}}</text><view class="chevron"/>
+      </button>
     </block>
-    <button wx:if="{{room.host&&daily.rows.length===1&&players.length===1}}" class="primary send" bindtap="nav" data-to="invite">邀请朋友参赛</button>
+    <button hover-class="pressed" hover-stay-time="70" wx:if="{{room.host&&daily.rows.length===1&&players.length===1}}" class="primary send" bindtap="nav" data-to="invite">邀请朋友参赛</button>
     <button wx:if="{{room.host}}" class="text" data-to="games" bindtap="nav">换个游戏 · 每日赛会保留</button>
   </view>
-  <button wx:if="{{screen==='room'&&room.past.length}}" class="line" data-to="history" bindtap="nav">一起玩过 · {{room.past.length}} 局<text class="arr">›</text></button>
+  <button wx:if="{{screen==='room'&&room.past.length}}" class="line" data-to="history" bindtap="nav">此前的对局 · {{room.past.length}} 局<text class="arr">›</text></button>
   <button wx:if="{{screen==='race'&&daily.joined}}" class="text danger" bindtap="stopRace">{{daily.host?'结束这场比赛':'退出这场比赛'}}</button>
   <block wx:if="{{loaded&&(screen==='home'||screen==='games'||(screen==='room'&&!room.seq&&room.host))}}">
-    <view class="section">
-      <view class="heading">{{screen==='home'?'来一局':'一起玩什么？'}}<button class="text" bindtap="game" data-game="custom">＋ 自己出题</button></view>
-      <view wx:if="{{screen==='home'&&rooms.length}}" class="sub">选游戏会新开房间。和原班朋友玩，直接回房间。</view>
-      <button wx:for="{{quick}}" wx:key="id" class="game" bindtap="game" data-game="{{item.id}}" data-version="{{item.version}}">
-        <image src="/art/{{item.image}}.webp" class="thumb" mode="aspectFill" webp="{{true}}"/>
-        <view class="grow"><view class="name">{{item.title}}</view><view class="sub">{{item.desc}}</view></view><text class="arr">›</text>
-      </button>
-    </view>
-    <view class="section">
-      <view class="heading">每天比一次<button class="text" bindtap="game" data-game="metric">＋ 自定规则</button></view>
-      <view class="grid">
-        <button class="sport" wx:for="{{sports}}" wx:key="id" data-game="{{item.id}}" bindtap="game">
-          <image class="sart" src="/art/{{item.image}}.webp" mode="aspectFill" webp="{{true}}"/><view class="mask"/><view class="front">{{item.title}}</view>
+    <view class="section library">
+      <view class="heading">
+        <view class="label"><view class="icon pad"/>{{screen==='home'?(rooms.length?'选游戏开新房':'来一局'):'一起玩什么？'}}</view>
+        <button class="text" bindtap="game" data-game="custom"><view class="icon pen"/>自己出题</button>
+      </view>
+      <view class="deck">
+        <button wx:for="{{quick}}" wx:key="id" class="game cover-{{item.image}}" hover-class="pressed" hover-stay-time="70" bindtap="game" data-game="{{item.id}}" data-version="{{item.version}}">
+          <view class="cover">
+            <image src="/art/{{item.image}}.webp" class="thumb" mode="aspectFill" webp="{{true}}"/>
+            <view class="play-icon"/>
+          </view>
+          <view class="legend">
+            <view class="name">{{item.title}}</view>
+            <view class="sub compact">{{item.caption}}</view>
+            <view class="sub long">{{item.desc}}</view>
+          </view>
         </button>
       </view>
-      <button class="line" bindtap="week">微信步数周报 · 示例<text class="arr">›</text></button>
-      <button class="line" wx:if="{{web}}" bindtap="more">更多单局游戏与创作<text class="arr">›</text></button>
+      <view class="heading pair-heading"><view class="label"><view class="icon friends-icon"/>两个人玩</view><text wx:if="{{room.team.length>2}}" class="sub">另开双人房可玩</text></view>
+      <view class="deck">
+        <button wx:for="{{duos}}" wx:key="id" class="game cover-{{item.image}}" hover-class="pressed" hover-stay-time="70" bindtap="game" data-game="{{item.id}}" data-version="{{item.version}}">
+          <view class="cover">
+            <image src="/art/{{item.image}}.webp" class="thumb" mode="aspectFill" webp="{{true}}"/>
+            <view class="pair-emblem emblem-{{item.id}}" aria-hidden="true"/>
+            <view class="play-icon"/>
+          </view>
+          <view class="legend">
+            <view class="name">{{item.title}}</view>
+            <view class="sub compact">{{item.caption}}</view>
+            <view class="sub long">{{item.desc}}</view>
+          </view>
+        </button>
+      </view>
+    </view>
+    <view class="section series">
+      <view class="heading">
+        <view class="label"><view class="icon calendar"/>每天比一次</view>
+        <button class="text" bindtap="game" data-game="metric"><view class="plus"/>自定规则</button>
+      </view>
+      <view class="grid">
+        <button class="sport" hover-class="pressed" hover-stay-time="70" wx:for="{{sports}}" wx:key="id" data-game="{{item.id}}" bindtap="game">
+          <image class="sart" src="/art/{{item.image}}.webp" mode="aspectFill" webp="{{true}}"/>
+          <view class="mask"/>
+          <view class="sport-label"><view class="icon {{item.id}}"/><view class="front">{{item.title}}</view></view><view class="chevron"/>
+        </button>
+      </view>
+      <view class="extras">
+        <button class="line" bindtap="week">微信步数周报 · 示例<view class="chevron"/></button>
+        <button class="line" wx:if="{{web}}" bindtap="more">更多单局游戏与创作<view class="chevron"/></button>
+      </view>
     </view>
   </block>
   <view wx:if="{{busy&&loaded}}" class="loading"></view>
