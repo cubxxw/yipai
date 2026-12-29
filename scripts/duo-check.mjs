@@ -91,6 +91,7 @@ try {
   b = await player(320, '阿澄');
   await snap(a, '01-home');
   await a.locator('[data-game="twist"]').click();
+  await a.locator('.suggestion .primary').click();
   await click(a, '试试「合照能发吗」');
   await snap(a, '02-author');
   await click(a, '锁定答案，开始挑战');

@@ -78,6 +78,14 @@ try {
   const p = await player(320, 568),
     b = await player(390, 844);
   await check(p, 'home', 'small');
+  await click(p,'[data-to=search]');
+  await p.fill('[data-field=search]','别撞号');
+  await check(p,'search');
+  await click(p,'.search-line');
+  await check(p,'suggestion');
+  assert.equal((await state(p)).rooms.length,0);
+  await click(p,'.back');
+  await click(p,'.back');
   await p.locator('.nav [data-to=register]').press('Enter');
   await p.waitForSelector('.register [aria-level="1"]:focus');
   await p.locator('.back').press('Enter');
@@ -161,7 +169,8 @@ try {
   await p.waitForSelector('.code');
   await click(p, '[data-game=number]');
   await click(p, '.option:last-child');
-  await b.goto(hall);
+  await b.waitForSelector('.friends .notice-invite');
+  await check(b,'friends','inbox');
   await text(b, '加入房间');
   await click(b, '.option:first-child');
   await b.waitForSelector('.again,.duel');
@@ -186,13 +195,20 @@ try {
   await p.waitForSelector('.breakdown');
   await check(p, 'records', 'history');
   await p.getByText(/玩得最多 · 2 局/).waitFor();
+  await p.getByText(/胜率 50%/).waitFor();
   await text(p, '回到房间');
   await p.waitForSelector('.again');
   await p.goto(hall + '#connect');
   await check(p, 'agent');
   await p.goto(hall + '#create');
   await click(p, '[data-path=studio]');
-  await p.waitForSelector('#idea, .studio');
+  await p.waitForSelector('.studio .form');
+  await p.locator('[data-a="template:clock"]').click();
+  await p.locator('#title').fill('暖风两秒');
+  await p.locator('[data-a="save"]').click();
+  await p.locator('[data-a^="discard:"]').waitFor();
+  await p.locator('[data-a^="discard:"]').click();
+  await p.locator('[data-a^="discard:"]').waitFor({state:'detached'});
   await p.locator('.logo').click();
   await p.waitForSelector('.home');
   assert.equal((await state(p)).me.id, claimed.me.id);

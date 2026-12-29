@@ -462,3 +462,27 @@ main:not(.narrow) .sub h2 {
     scale: 1.45;
   }
 }
+
+html:has(meta[name=yipai-hall]) {
+  --bg: #080f23;
+  --muted: #b8c6de;
+  --surface: #152440;
+  --line: #bbd4ff29;
+  --y: #ffda62;
+  background: radial-gradient(ellipse at 50% 0,#122749,#080f23 680px);
+  min-height: 100%;
+}
+.hall-links { display:flex; align-items:center; gap:clamp(8px,2.4vw,28px); font-weight:600; }
+.hall-links a {display:inline-flex;align-items:center;justify-content:center;color:#fffaf2;min-height:44px;min-width:44px;white-space:nowrap;}
+.hall-links .create {color:#ffda62}
+.hall-links a:hover {color:var(--y)}
+#room-inbox a {display:block;max-width:590px;margin:0 auto 16px;background:#1c3358;color:var(--y);border-radius:16px;padding:14px 18px;text-align:center}
+body:has(.hall-links) .primary {background:linear-gradient(135deg,#ffe88c,#ffcf48);color:#111d37;border-radius:14px;box-shadow:0 3px 0 #bd822b;min-height:44px;}
+body:has(.hall-links) .minor, body:has(.hall-links) .soft {min-height:44px}
+.match-stats {color:#ffdf79;margin:0 0 10px;font-size:14px}
+@media (max-width:500px){
+  .hall-links {gap:3px;font-size:14px;}
+  .top:has(.hall-links) {gap:4px;}
+  .top:has(.hall-links) .logo {font-size:18px;gap:3px;}
+  .top:has(.hall-links) .logo img {width:32px}
+}

@@ -188,7 +188,7 @@ window.YipaiBrowser = {
       studio: 'studio',
       works: 'mine/works',
       solo: 'mine',
-      weeks: '',
+      weeks: 'archive',
       reports: 'reports',
     };
     if (Object.hasOwn(paths, key)) location.href = '/#/' + paths[key];
@@ -229,7 +229,11 @@ const buildNode = (x) => {
       n.setAttribute('role', 'button');
       n.tabIndex = 0;
       n.onclick = () => {
-        if (!n.hasAttribute('disabled') && !appPage.data.busy) fire(v);
+        if (!n.hasAttribute('disabled') && !appPage.data.busy) {
+          if(appPage.data.offline && ['play','choose','accept','join','firstNumber','joinNumber','game','submitCustom','submitMetric','create','replayRecord','again','race','connect','friend','record','registerPlayer'].includes(v))
+            return notify('网络已断开，恢复后再试');
+          fire(v);
+        }
       };
       n.onkeydown = n.onkeyup = keyboardPress;
       n.onblur = () => {
@@ -243,7 +247,10 @@ const buildNode = (x) => {
       )
         throw Error('Unknown artwork');
       n.style.backgroundImage = 'url("' + v + '")';
-    } else if (k === 'bindinput') n.oninput = () => fire(v, n.value);
+    } else if (k === 'bindinput') {
+      n.oninput = e => { if (v !== 'searchInput' || !e.isComposing) fire(v,n.value); };
+      if (v==='searchInput') n.oncompositionend=()=>fire(v,n.value);
+    }
     else if (k === 'bindconfirm')
       n.onkeydown = (e) => {
         if (e.key === 'Enter' && !e.isComposing) fire(v, n.value);
@@ -253,6 +260,8 @@ const buildNode = (x) => {
       // wcc normalizes aria-label / aria-expanded into camelCase.
       n.setAttribute(k.replace(/^aria(?=[A-Z])/, 'aria-'), String(v));
   }
+  if(appPage.data.offline && ['choose','firstNumber','joinNumber','record','accept'].includes(n.action))
+    n.setAttribute('disabled','');
   if (n.action && n.hasAttribute('disabled')) {
     n.tabIndex = -1;
     n.setAttribute('aria-disabled', 'true');
@@ -295,6 +304,7 @@ function outlineHall() {
 }
 window.Page = (page) => {
   appPage = page;
+  page.data.offline = !navigator.onLine;
   Object.assign(page, accountPage);
   const returnTargets = new Map();
   page.setData = (patch) => {
@@ -391,7 +401,7 @@ window.Page = (page) => {
 window.addEventListener('hashchange', () => {
   const q = invite();
   if (q.friend) appPage.load({ op: 'see-friend', card: q.friend });
-  else if (q.friends) appPage.load({ op: 'home' }, 'friends');
+  else if (q.friends) appPage.load({ op: 'friends' }, 'friends');
   else if (q.play === 'number') appPage.load({ op: 'try-number' });
   else if (q.play) appPage.suggest(q.play);
   else if (q.join) appPage.load({ op: 'preview', id: q.join });
@@ -409,3 +419,13 @@ window.addEventListener('resize', () => {
   for (const update of window.__rpxRecalculatingFuncs__)
     update({ width: hallWidth() });
 });
+
+function updateConnection() {
+  if (!appPage) return;
+  const offline = !navigator.onLine;
+  if (offline && appPage.data.screen === 'room') appPage.cancelTimer();
+  appPage.setData({ offline });
+  if (!offline && appPage.visible) appPage.poll();
+}
+window.addEventListener('offline', updateConnection);
+window.addEventListener('online', updateConnection);

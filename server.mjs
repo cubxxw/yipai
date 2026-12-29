@@ -304,6 +304,8 @@ export function platform({
       ...ident(user(me.id === r.a ? r.b : r.a)),
       status: r.accepted ? 'friend' : me.id === r.a ? 'sent' : 'pending',
     }));
+    const {peers} = hall.tallies(me.id);
+    for(const e of edges) if (e.status==='friend') e.duel = peers.get(e.id);
     const mine = all(
       'SELECT * FROM games WHERE owner=? ORDER BY modified DESC',
       me.id,
@@ -314,6 +316,7 @@ export function platform({
       published: !!r.live,
       version: r.version,
       changes: r.live !== r.draft,
+      modified: r.modified,
     }));
     const rows = all(
       "SELECT r.* FROM rooms r WHERE (recip=? OR EXISTS (SELECT 1 FROM turns WHERE room=r.id AND player=?)) AND state!='cancel' ORDER BY updated DESC,rowid DESC",
@@ -324,6 +327,7 @@ export function platform({
     return {
       me,
       list,
+      roomTotal: hall.summary(me.id).total,
       hot,
       likes,
       edges,
@@ -442,6 +446,15 @@ export function platform({
             n,
           );
         return { id: gid, version };
+      }
+      case 'delete-draft': {
+        const old = dbGame(id);
+        ok(old?.owner === uid, '只能删除自己的草稿', 403);
+        ok(!old.live && old.modified === b.modified && pack(b.draft)===old.draft,
+          '作品已变更，请刷新后确认', 409);
+        run('DELETE FROM likes WHERE game=?',id);
+        run('DELETE FROM games WHERE id=? AND owner=? AND live IS NULL',id,uid);
+        return {ok:true};
       }
       case 'hide': {
         ok(dbGame(id)?.owner === uid, '只能管理自己的作品', 403);

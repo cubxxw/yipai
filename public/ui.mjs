@@ -79,14 +79,16 @@ export function toast(s) {
 }
 export function panel(t, html) {
   $('#panel').innerHTML =
-    '<div class="row between"><h2>' +
+    '<div class="row between"><h2 id="dialog-title">' +
     esc(t) +
     '</h2>' +
     b('close', ic('close'), 'iconBtn', '关闭') +
     '</div>' +
     html +
     '<p id="status" role="status"></p>';
+  modal.setAttribute('aria-labelledby','dialog-title');
   if (!modal.open) modal.showModal();
+  else modal.querySelector('button')?.focus({preventScroll:true});
   modal.scrollTop = 0;
 }
 export const close = () => {
@@ -96,6 +98,16 @@ export const close = () => {
 modal.onclose = () => {
   if (!modal.open) $('#panel').replaceChildren();
 };
+modal.addEventListener('keydown', (event) => {
+  if (event.key !== 'Tab') return;
+  const items = [...modal.querySelectorAll('button:not(:disabled),input:not(:disabled),a[href],select,textarea,summary,[tabindex="0"]')].filter(n=>n.getClientRects().length);
+  if (!items.length) return;
+  const current=items.indexOf(document.activeElement);
+  if (current < 0 || (event.shiftKey ? current === 0 : current === items.length-1)) {
+    event.preventDefault();
+    items[event.shiftKey ? items.length-1 : 0].focus();
+  }
+});
 modal.onclick = (e) => {
   if (e.target === modal) close();
 };

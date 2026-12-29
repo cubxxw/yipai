@@ -11,7 +11,7 @@ const definitions = [
   [
     'clock',
     '停在 3 秒',
-    '按住表盘，数到三松手。',
+    '点开始，数到三再点停。',
     { seconds: 3, visible: 0.8 },
     '比一比',
   ],

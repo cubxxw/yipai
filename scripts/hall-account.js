@@ -131,7 +131,11 @@ const accountPage = {
         return run('login', { request: state.request });
       case 'logout':
         if (!state.backedUp && state.devices.length === 1)
-          return this.message('请先保存找回码或登录另一台设备');
+          return this.confirm(
+            '请先保存找回码',
+            '只有本设备已登录。直接退出会失去访问权限。现在生成一次性找回码并保存在密码管理器里？',
+            () => run('backup'),
+          );
         return this.confirm(
           '退出本设备？',
           '下次登录需要另一台设备确认或使用找回码。',

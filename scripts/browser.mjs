@@ -65,6 +65,8 @@ try {
     await shot(p, name);
   }
   await a.locator('.create').click();
+  await visible(a,'.form');
+  await act(a,'smart');
   await visible(a, '#idea');
   await shot(a, 'composer');
   if (process.env.LIVE) {
@@ -155,6 +157,7 @@ try {
       if (k === 'number') await a.locator(t).first().click();
       if (k === 'story') await a.locator('[data-choice]').first().click();
       if (k === 'clock') {
+        await a.locator(t).click();
         await a.locator(t).click({ delay: 330 });
       }
       if (k === 'fire') {
@@ -206,7 +209,8 @@ try {
       }
       console.log(k, 'OK');
     }
-    await go(a, 'studio', '#idea');
+    await go(a, 'studio', '.form');
+    await act(a,'smart');
     await a.fill('#idea', '试试夜车');
     await act(a, 'compose');
     await visible(a, '.stage');

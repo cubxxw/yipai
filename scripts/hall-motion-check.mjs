@@ -67,6 +67,7 @@ try {
   await a.keyboard.up('Space');
   assert.equal(await a.locator('.game.pressed,.timing').count(), 0);
   await card.press('Space');
+  await a.locator('.suggestion .primary').click();
   await a.locator('.timing').focus();
   await a.keyboard.down('Enter');
   await a.keyboard.down('Enter');
@@ -88,6 +89,7 @@ try {
   await a.unroute('**/api/hall');
   await a.locator('.back').click();
   await a.locator('[data-game=number]').click();
+  await a.locator('.suggestion .primary').click();
   await a.locator('[data-to=invite]').click();
   const code = await a.locator('.code').innerText();
   await a.locator('.back').click();

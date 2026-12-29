@@ -172,9 +172,9 @@ try {
   await screen(b, 'eight-ms');
   await a.goto(url + '/#/g/clock');
   await a.locator('.timepad').focus();
-  await a.keyboard.down('Space');
+  await a.keyboard.press('Space');
   await a.waitForSelector('.held');
-  await a.keyboard.up('Space');
+  await a.keyboard.press('Space');
   await a.waitForSelector('.instant');
   await a.goto(url + '/#/g/steps');
   await a.fill('.measure input', '8700');

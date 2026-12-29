@@ -27,7 +27,8 @@ const titles = {
   contact: '一拍好友',
   trial: '别撞号',
   practice: '停在 3 秒',
-  suggestion: '玩法推荐',
+  suggestion: '玩法规则',
+  search: '搜索玩法',
 };
 const landscapes = {
   twist: 'meet',
@@ -217,6 +218,7 @@ Page({
               : { op: 'home' };
     if (q?.connect && this.initial.op === 'home')
       return this.openConnect(q.pin, q.resume);
+    if (q?.friends) this.initial = { op:'friends' };
     this.load(this.initial, q?.friends ? 'friends' : undefined).then(() => {
       if (q?.login && this.data.accountEnabled && this.data.loaded)
         this.account();
@@ -248,7 +250,10 @@ Page({
     const entry = this.data.records?.entries.find(
       (r) => r.key === e.currentTarget.dataset.key,
     );
-    if (!entry?.replay) return;
+    if (!entry?.replay) {
+      if (entry?.rematch) return this.load({op:'create', game:entry.rematch, stamp:stamp()});
+      return;
+    }
     return this.load({
       op: 'next',
       id: entry.id,
@@ -317,13 +322,14 @@ Page({
     if (this.visible)
       this.polling = setTimeout(
         () => this.poll(),
-        ['room', 'members', 'invite', 'account'].includes(this.data.screen)
+        ['room', 'members', 'invite', 'account', 'friends', 'profile', 'agent'].includes(this.data.screen)
           ? 2300
           : 4800,
       );
   },
   async poll() {
     if (!this.visible) return;
+    if(this.data.offline) return this.schedule();
     const { screen, busy, running, loaded } = this.data;
     if (!busy && screen === 'account') await this.pollLogin();
     if (
@@ -348,6 +354,17 @@ Page({
     ) {
       await this.load(this.readTarget(), screen, true);
     }
+    else if (loaded && !busy && !running && this.data.screen === screen) {
+      // Keep an unfinished form intact when someone sends a room invite.
+      const id = this.requestId;
+      try {
+        const {invites} = await api.call({op:'inbox'});
+        const invitation = invites[0] || null;
+        if (this.visible && id === this.requestId && this.data.screen === screen &&
+            JSON.stringify(invitation) !== JSON.stringify(this.data.invitation))
+          this.setData({invitation});
+      } catch { /* normal polling retries after reconnect */ }
+    }
     this.schedule();
   },
   readTarget() {
@@ -360,6 +377,7 @@ Page({
         filter: this.data.records?.filter || '',
         offset: this.data.records?.offset || 0,
       };
+    if (screen === 'friends') return { op:'friends' };
     if (screen === 'preview') return this.pendingInvite;
     if (screen === 'contact')
       return { op: 'see-friend', card: this.contactCard };
@@ -388,6 +406,7 @@ Page({
       this.setData({
         busy: true,
         error: '',
+        fieldError: '',
         copied: '',
         picking: pick ? b.value : null,
       });
@@ -537,11 +556,19 @@ Page({
         this.message(e.message);
         return this.load(this.pendingInvite);
       }
+      if (!silent && e.status >= 400 && e.status < 500 &&
+          ((b.op === 'confirm-device' && this.data.screen==='agent') ||
+           (b.op === 'preview' && this.data.screen==='join') ||
+           (b.op === 'friend' && !b.id && this.data.screen==='friends'))) {
+        this.failed=null;
+        return this.setData({busy:false,fieldError:e.message,error:''});
+      }
       if (!silent) this.failed = { b, screen };
       // If the response was lost, replay the same stamp on Retry. Creating
       // another first-number request here could open two rooms for one tap.
       const unsure = pick && (!e.status || e.status >= 500);
       this.setData({
+        retryable: !e.status || e.status >= 500,
         error: unsure
           ? '还没确认出牌结果，请重试'
           : e.message || '连接中断，请重试',
@@ -613,6 +640,7 @@ Page({
     }
     this.setData({
       screen,
+      fieldError: '',
       practiceResult: '',
       practiceHint: '',
       copied: '',
@@ -641,15 +669,19 @@ Page({
     this.setData({ roomsExpanded: !this.data.roomsExpanded });
   },
   nav(e) {
+    if(e.currentTarget.dataset.to==='friends') return this.load({op:'friends'}, 'friends');
+    if (e.currentTarget.dataset.to === 'search') this.searchGames('');
     this.open(e.currentTarget.dataset.to);
   },
   back() {
     if (this.data.busy) return;
+    if (this.data.screen === 'room' && this.data.running)
+      return this.confirm('停止本次计时？','返回大厅会停止计时，不会提交成绩。',()=>this.home());
     if (this.data.screen === 'account') return this.accountBack();
     if (this.data.screen === 'agent') this.pinHint = '';
     if (this.data.screen === 'card')
       return this.load({ op: 'home' }, 'friends');
-    if (['contact', 'trial', 'suggestion'].includes(this.data.screen))
+    if (['contact', 'trial'].includes(this.data.screen))
       return this.home();
     const prev = this.backTo.pop();
     if (prev === 'alerts' && this.alertTarget) {
@@ -674,6 +706,7 @@ Page({
   field(e) {
     this.fields[e.currentTarget.dataset.field] = e.detail.value.trim();
     this.dirty = true;
+    if (this.data.fieldError) this.setData({fieldError:''});
     if (!this.data.busy) this.requestId++;
     if (this.data.screen === 'alerts' && !this.data.editingPlan)
       this.setData({ editingPlan: true });
@@ -704,8 +737,26 @@ Page({
     if (friend && this.data.room?.invited.includes(friend))
       this.message('已发送站内邀请');
   },
+  searchGames(value) {
+    const term = value.trim().toLowerCase();
+    const {quick,duos,sports}=this.data;
+    const matches = [...quick,...duos,...sports].filter(g =>
+      [g.title,g.desc,g.caption,g.author,g.duo?'双人':g.kind==='daily'?'七天赛':'快玩'].join(' ').toLowerCase().includes(term)
+    );
+    this.setData({query:value,matches});
+  },
+  searchInput(e) {
+    this.searchGames(e.detail.value);
+  },
   game(e) {
     const { game, version } = e.currentTarget.dataset;
+    if (['home','search'].includes(this.data.screen) && game !== 'metric' && game !== 'custom') {
+      const {quick,duos,sports} = this.data;
+      const suggested = [...quick,...duos,...sports].find(g=>g.id===game);
+      if(!suggested) return this.message('玩法已更新，请重新选择');
+      this.setData({suggested});
+      return this.open('suggestion');
+    }
     if (
       ['twist', 'exam', 'reel'].includes(game) &&
       this.data.room?.team.length > 2
@@ -996,13 +1047,17 @@ Page({
       .replace(/[ -]/g, '')
       .toUpperCase();
     if (!/^[0-9A-F]{12}$/.test(code))
-      return this.message('请输入 12 位房间码或邀请链接');
+      return this.setData({fieldError:'请输入 12 位房间码或邀请链接'});
     return this.load({ op: 'preview', code });
   },
   accept(e) {
     if (this.data.picking != null) return;
     const id = e.currentTarget.dataset.id;
-    if (id) return this.load({ op: 'enter', id });
+    if (id) {
+      const enter=()=>this.load({op:'enter',id});
+      if (this.dirty || this.data.accountState?.mode==='backup') return this.confirm('加入新房间？','当前页面未保存的内容会丢失。',enter);
+      return enter();
+    }
     return this.load({
       ...this.pendingInvite,
       op: 'enter',
@@ -1022,7 +1077,11 @@ Page({
     });
   },
   decline(e) {
-    return this.load({ op: 'decline', id: e.currentTarget.dataset.id });
+    if(this.data.screen === 'home') return this.load({ op: 'decline', id: e.currentTarget.dataset.id });
+    const id = e.currentTarget.dataset.id;
+    return api.call({op:'decline',id}).then(()=>{
+      if (this.data.invitation?.id===id) this.setData({invitation:null});
+    }).catch(err=>this.message(err.message));
   },
   invite(e) {
     return this.load(
@@ -1142,7 +1201,7 @@ Page({
       const card = /#friend=([a-f\d]{32})$/i.exec(this.fields.friend || '');
       if (card) return this.load({ op: 'see-friend', card: card[1] });
     }
-    if (!id && !this.fields.friend) return this.message('请填写好友码');
+    if (!id && !this.fields.friend) return this.setData({fieldError:'请填写好友码'});
     return go();
   },
   copy(e) {
@@ -1250,7 +1309,7 @@ Page({
     if (this.data.running) this.setData({ running: false });
   },
   timer() {
-    if (this.data.busy) return;
+    if (this.data.busy || (this.data.offline && this.data.screen !== 'practice')) return;
     if (this.since) {
       const t = Date.now() - this.since;
       this.since = 0;
@@ -1410,7 +1469,8 @@ Page({
     this.setData({ enteringCode: true });
   },
   connect() {
-    if (!this.fields.pin) return this.message('请填写连接码');
+    if (!/^[A-F0-9]{10}$/i.test((this.fields.pin || '').replace(/[ -]/g,'')))
+      return this.setData({fieldError:'请输入助手刚申请的 10 位连接码'});
     this.confirm(
       '连接个人 Agent？',
       '正在连接玩家「' +

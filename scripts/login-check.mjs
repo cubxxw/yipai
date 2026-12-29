@@ -60,6 +60,7 @@ try {
   await a.goto(base + '#connect');
   await tap(a, '去大厅玩一局');
   await a.locator('[data-game=number]').click();
+  await a.locator('.suggestion .primary').click();
   await a.locator('[data-to=invite]').first().click();
   const invite = await a.locator('.code').innerText();
   await a.locator('.back').click();

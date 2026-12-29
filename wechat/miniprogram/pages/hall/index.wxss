@@ -1377,3 +1377,31 @@ input {
 .register .primary, .welcome .primary { margin-bottom: 10px; }
 .register .pages { justify-content: space-between; margin-top: 10px; }
 .register .pages .text { padding: 0; font-size: 14px; }
+
+.notice-invite {display:flex;align-items:center;gap:10px;background:#1c3358;padding:10px 14px;border:1px solid #49648a;border-radius:16px;margin:10px 0 16px}
+.notice-invite .text {margin:0;padding:0;min-width:44px}
+.connection {margin:8px 0;color:#ffdb85;font-size:14px}
+.field-note {color:#ffb9aa;margin:6px 0;font-size:14px}
+
+.duel-tally {margin:18px 0 12px}
+.duel-tally .line {min-height:0;padding:0 0 6px;border:0;font-weight:650}
+
+.shelf-tools, .search-button {display:flex;align-items:center;justify-content:center}
+.search-button {width:44px;min-height:44px;padding:0;color:#d3def6}
+.magnifier {position:relative;width:15px;height:15px;border:2px solid currentColor;border-radius:50%;margin:-3px 3px 0 0}
+.magnifier::after {content:"";position:absolute;background:currentColor;width:7px;height:2px;right:-6px;bottom:-3px;transform:rotate(45deg);border-radius:1px}
+.search-line .log-thumb {width:50px;height:50px;border-radius:12px;flex-shrink:0}
+.shelf-tools .create-link {gap:0}
+.shelf-tools .plus {margin-right:5px}
+@media (max-width:420px) {
+ .home .segments {gap:4px}
+ .home .segments button {font-size:14px}
+ .shelf-tools .create-link text {display:none}
+ .shelf-tools .create-link {padding:0; min-width:44px}
+}
+@media (max-width:359px) {
+ .home .segments {gap:0}
+ .shelf-bar {gap:0}
+ .shelf-bar .create-link {gap:0}
+ .shelf-tools .plus {margin-right:3px}
+}
