@@ -521,6 +521,11 @@ test('three walkers: pending is not zero, ties, late scores, new members and pau
     at(31, 9);
     server.tick();
     const detail = () => a.request('race/' + id);
+    await c.request(
+      'race/record',
+      { id, day, value: 32, todayOnly: true },
+      409,
+    );
     assert.equal((await detail()).history[0].status, 'pending');
     await c.request('race/record', { id, day, value: 0 });
     const tie = await detail();

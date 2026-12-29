@@ -991,6 +991,7 @@ export async function raceAction(
         ?.board.find((p) => p.id === uid);
       return update('record', {
         day: x,
+        todayOnly: x === state.arena.clock.day,
         value: field.valueAsNumber,
         revision: row?.revision || 0,
       });

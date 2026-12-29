@@ -140,7 +140,10 @@ try {
   server.tick();
   now = new Date(2026, 10, 9, 8, 5);
   server.tick();
-  await a.waitForSelector('.past');
+  // Each independent browser must observe the simulated date change before entering today's value.
+  await Promise.all(
+    [a, b, c].map((p) => p.waitForSelector('[data-a="race-log:2026-11-09"]')),
+  );
   await snap(a, 'next');
   await a.locator('.past summary').first().click();
   await a.locator('.past button').first().click();

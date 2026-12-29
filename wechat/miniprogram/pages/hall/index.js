@@ -1566,6 +1566,7 @@ Page({
     return this.competition('record', {
       value,
       day: this.data.daily.day,
+      todayOnly: true,
       revision: this.data.daily.revision,
     });
   },
