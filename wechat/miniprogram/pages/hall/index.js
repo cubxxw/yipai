@@ -319,6 +319,7 @@ Page({
       [
         'room',
         'members',
+        'history',
         'invite',
         'home',
         'friends',
@@ -638,7 +639,7 @@ Page({
       return this.open(prev, false);
     }
     if (prev === 'room' && this.data.room)
-      return this.load({ op: 'room', id: this.data.room.id });
+      return this.load({ op: 'room', id: this.data.room.id, watch: true });
     return this.home();
   },
   field(e) {
