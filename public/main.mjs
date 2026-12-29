@@ -1645,11 +1645,29 @@ async function act(a, x, btn) {
         );
       }
       if (ep !== serial) return;
+      unsavedRules = false;
       close();
       go(a === 'publish' ? 'community' : 'mine/works');
       return;
     }
   }
+}
+function leaveEditor(proceed) {
+  const epoch = serial;
+  panel(
+    '离开创作页？',
+    '<p>离开会丢失未保存的规则。</p>' +
+      row(
+        b('close', '继续编辑', 'soft') +
+          '<button type="button" class="primary" id="leave-editor">放弃修改</button>',
+      ),
+  );
+  $('#leave-editor').onclick = () => {
+    if (serial !== epoch) return close();
+    unsavedRules = false;
+    close();
+    proceed();
+  };
 }
 document.addEventListener('click', async (e) => {
   const link = e.target.closest('a');
@@ -1662,22 +1680,7 @@ document.addEventListener('click', async (e) => {
     !e.altKey
   ) {
     e.preventDefault();
-    const epoch = serial;
-    panel(
-      '离开创作页？',
-      '<p>离开会丢失未保存的规则。</p>' +
-        row(
-          b('close', '继续编辑', 'soft') +
-            '<button type="button" class="primary" id="leave-editor">放弃修改</button>',
-        ),
-    );
-    $('#leave-editor').onclick = () => {
-      if (serial !== epoch || !link.isConnected) return close();
-      unsavedRules = false;
-      close();
-      location.assign(link.href);
-    };
-    return;
+    return leaveEditor(() => location.assign(link.href));
   }
   if (link) close();
   const btn = e.target.closest('[data-a]');
@@ -1695,7 +1698,19 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('input', (e) => {
   if (e.isTrusted && e.target.closest('.studio .form')) unsavedRules = true;
 });
-window.onhashchange = navigate;
+window.addEventListener('yipai-session-ended', () => {
+  unsavedRules = false;
+});
+window.addEventListener('beforeunload', (event) => {
+  if (!unsavedRules) return;
+  event.preventDefault();
+  event.returnValue = true;
+});
+window.onhashchange = (event) => {
+  if (!unsavedRules) return navigate();
+  history.replaceState(history.state, '', event.oldURL);
+  leaveEditor(() => location.assign(event.newURL));
+};
 let updating = false;
 setInterval(async () => {
   if (updating || document.hidden || !state || modal.open || preview) return;
@@ -1771,6 +1786,13 @@ else navigate();
 
 // Secondary pages keep room invitations within reach without resetting an editor.
 if (document.querySelector('meta[name=yipai-hall]')) {
+  let lastField;
+  document.addEventListener('focusin', (event) => {
+    if (event.target.closest('#room-inbox')) return;
+    lastField = event.target.matches('input,textarea,select')
+      ? event.target
+      : null;
+  });
   let inboxTimer,
     watching = false;
   const updateInbox = async () => {
@@ -1829,6 +1851,7 @@ if (document.querySelector('meta[name=yipai-hall]')) {
               if (!button || target.dataset.busy || !target.contains(button))
                 return;
               const join = button.hasAttribute('data-join');
+              const restore = lastField;
               const popup =
                 preserve && join ? window.open('about:blank', '_blank') : null;
               if (preserve && join && !popup) {
@@ -1869,6 +1892,11 @@ if (document.querySelector('meta[name=yipai-hall]')) {
                 target.hidden = true;
                 target.dataset.key = '';
                 target.replaceChildren();
+                if (
+                  restore?.isConnected &&
+                  document.activeElement === document.body
+                )
+                  restore.focus({ preventScroll: true });
               } catch (err) {
                 popup?.close();
                 if (target.isConnected) toast(err.message);

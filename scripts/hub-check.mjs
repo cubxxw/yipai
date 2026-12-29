@@ -125,10 +125,16 @@ try {
     'PASS switching connection links cancels stale consent, Escape and explicit confirmation',
   );
   await cold.setViewportSize({ width: 1280, height: 800 });
+  await cold.goto(hall + '#friends');
+  await cold.waitForSelector('.friends');
   await cold.goto(hall + '#profile');
   await cold.fill('.profile [data-field=name]', '先不保存');
   await cold.locator('#desk-nav a[href$="#friends"]').click();
   await cold.getByText('离开当前页面？').waitFor();
+  await cold.keyboard.press('Escape');
+  assert.equal(await cold.inputValue('.profile [data-field=name]'), '先不保存');
+  await cold.evaluate(() => history.back());
+  await cold.getByText('放弃昵称修改？').waitFor();
   await cold.keyboard.press('Escape');
   assert.equal(await cold.inputValue('.profile [data-field=name]'), '先不保存');
   await cold.setViewportSize({ width: 390, height: 844 });
@@ -363,7 +369,21 @@ try {
   assert.equal(await p.locator('.breakdown,.round-log').count(), 0);
   await b.waitForSelector('.home');
   assert.equal(await b.locator('.history,.duel').count(), 0);
-  console.log('PASS history revalidated on remote room closure');
+  const inviteAgain = p.locator('.reinvite [data-friend]').first();
+  await inviteAgain.waitFor();
+  const invited = await inviteAgain.getAttribute('data-friend');
+  assert(
+    (await state(p)).edges.some(
+      (f) => f.id === invited && f.status === 'friend',
+    ),
+  );
+  await check(p, 'records', 'extra-reinvite');
+  await inviteAgain.click();
+  await p.waitForSelector('.room');
+  assert((await state(p)).rooms.length > 0);
+  console.log(
+    'PASS history revalidated on remote room closure and reinvitation',
+  );
   const d = await player(390, 844);
   const pending = await d.request.post(origin + '/api/agent/v1/connect', {
     data: {},

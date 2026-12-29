@@ -60,6 +60,7 @@ function people(db, room) {
   const peer = opponentFor(room, db.me, db.edges);
   return {
     friends,
+    replayFriends: friends.slice(0, 3),
     canInvite:
       !!room?.host && (!room.g?.duo || (!room.sealed && room.team.length < 2)),
     opponent: peer?.status === 'friend' ? null : peer,
@@ -986,9 +987,9 @@ Page({
         '换一个游戏？',
         room.played.length
           ? '这局还有人没完成，换游戏后本局不计胜负。'
-          : '还没有人出手。换游戏将进入第 ' +
-              (room.seq + 1) +
-              ' 局，本局不计入战绩。',
+          : '还没有人出手。换游戏后仍是第 ' +
+              (room.g.roundNumber || room.seq) +
+              ' 局，不计入战绩。',
         start,
       );
     }
@@ -1268,6 +1269,26 @@ Page({
     const g = this.data.room.g;
     if (g.id === 'twist') return this.editTwist();
     if (g.id === 'custom' || g.agentCard) return this.open('custom');
+    if (g.version && !g.official) {
+      const current = this.data.quick.find((item) => item.id === g.id);
+      if (!current) return this.message('玩法已下架，请换个游戏');
+      if (current.version !== g.version) {
+        return this.confirm(
+          '使用新版规则？',
+          '上一局是 v' +
+            g.version +
+            '。将按「' +
+            current.title +
+            '」v' +
+            current.version +
+            ' 开局。' +
+            current.desc +
+            '。',
+          () => this.start({ game: g.id, version: current.version }),
+        );
+      }
+      return this.start({ game: g.id, version: g.version });
+    }
     return this.start({ game: g.id });
   },
   room(e) {

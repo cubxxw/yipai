@@ -16,7 +16,7 @@
   </block>
   <view wx:else class="nav">
     <button class="back" aria-label="返回" bindtap="back"><view class="chevron"/></button>
-    <text class="brand">{{screen==='room'?(room.seq?'第 '+room.seq+' 局':'我的房间'):title}}</text>
+    <text class="brand">{{screen==='room'?(room.seq?'第 '+(room.g.roundNumber||room.seq)+' 局':'我的房间'):title}}</text>
     <button wx:if="{{screen==='room'}}" class="navitem" bindtap="nav" data-to="members">{{room.team.length}} 人 · 管理</button>
   </view>
   <view wx:if="{{loaded&&screen!=='home'&&invitation&&screen!=='preview'&&screen!=='account'}}" class="notice-invite">
@@ -439,13 +439,19 @@
     <view class="blank" wx:if="{{!records.entries.length}}">
       <view class="muted">{{records.total?'记录已变化，请重新查看':records.pastOnly?'退出或已解散的房间不再显示。':'和朋友玩完第一局，就能在这里回看。'}}</view>
       <button wx:if="{{records.total}}" class="text" bindtap="showRecords">全部对局</button>
-      <button wx:elif="{{records.pastOnly&&playFriends.length}}" class="primary send" data-to="friends" bindtap="nav">再约一位朋友</button>
+      <view wx:elif="{{records.pastOnly&&playFriends.length}}" class="reinvite">
+        <view class="sub">再约一位朋友</view>
+        <view class="flex replayers">
+          <button wx:for="{{replayFriends}}" wx:key="id" class="pill" data-friend="{{item.id}}" bindtap="create">邀请{{item.name}}</button>
+          <button wx:if="{{playFriends.length>3}}" class="text" data-to="friends" bindtap="nav">全部朋友</button>
+        </view>
+      </view>
       <button wx:if="{{!records.total}}" class="{{records.pastOnly&&playFriends.length?'text':'primary send'}}" bindtap="home">去选玩法</button>
     </view>
     <view class="round-log" wx:for="{{records.entries}}" wx:key="key">
       <button class="line" data-key="{{item.key}}" bindtap="expandRecord" aria-expanded="{{expanded===item.key?'true':'false'}}">
         <image class="log-thumb" src="/art/{{item.image}}.webp" mode="aspectFill"/>
-        <view class="grow"><view class="name">{{item.title}}{{item.edition?' · v'+item.edition:''}}</view><view class="sub peer-names">第 {{item.seq}} 局 · {{item.peers}}</view></view>
+        <view class="grow"><view class="name">{{item.title}}{{item.edition?' · v'+item.edition:''}}</view><view class="sub peer-names">第 {{item.roundNumber||item.seq}} 局 · {{item.peers}}</view></view>
         <view class="outcome">{{item.result}}<view class="sub" wx:if="{{item.date}}">{{item.date}}</view></view>
         <view class="chevron"/>
       </button>
@@ -588,7 +594,7 @@
       <image class="backdrop" src="/art/{{suggested.image}}.webp" webp="{{true}}" mode="aspectFill"/>
       <view class="shadow"/>
       <view class="front"><view class="tiny">{{suggested.duo?'两个人玩':suggested.kind==='daily'?'七天赛':'一局小游戏'}}</view>
-        <view class="h1">{{suggested.title}}</view><view class="muted">{{suggested.desc}}</view></view>
+        <view class="h1">{{suggested.title}}<text class="edition" wx:if="{{!suggested.official&&suggested.version}}"> v{{suggested.version}}</text></view><view class="muted">{{suggested.desc}}</view></view>
     </view>
     <view class="sub">{{suggested.duo?'需要两人。':'两人就能玩。'}}开房后由你决定邀请谁。</view>
     <button class="primary send" bindtap="game" data-game="{{suggested.id}}" data-version="{{suggested.version}}">{{suggested.id==='twist'?'先写一道题':'开一间房'}}</button>

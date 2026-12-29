@@ -12,6 +12,7 @@ export function watchInvites(refresh) {
     stream.onmessage = () => refresh();
     stream.addEventListener('expired', () => {
       close();
+      window.dispatchEvent(new Event('yipai-session-ended'));
       location.replace('/mini.html');
     });
   }

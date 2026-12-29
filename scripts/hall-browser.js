@@ -30,6 +30,7 @@ function confirmChoice({ title, content, success }) {
     '离开当前页面？': '离开',
     '放弃昵称修改？': '放弃修改',
     '换一个游戏？': '换游戏',
+    '使用新版规则？': '用新版开局',
     '先回大厅？': '回大厅',
     '停止本次计时？': '停止计时',
     '关闭好友与对局授权？': '关闭授权',
@@ -564,12 +565,37 @@ document.getElementById('desk-nav').addEventListener('click', (event) => {
   appPage.confirm(
     '离开当前页面？',
     backup ? '找回码只显示这一次，请先确认已保存。' : '还没保存的修改会丢失。',
-    () => location.assign(link.href),
+    () => {
+      appPage.dirty = false;
+      location.assign(link.href);
+    },
   );
 });
 window.addEventListener('pagehide', cancelDecision);
-window.addEventListener('hashchange', () => {
+window.addEventListener('yipai-session-ended', () => {
+  appPage.dirty = false;
+});
+window.addEventListener('beforeunload', (event) => {
+  if (
+    appPage.data.screen !== 'profile' ||
+    !appPage.dirty ||
+    appPage.fields.name === appPage.data.me.name
+  )
+    return;
+  event.preventDefault();
+  event.returnValue = true;
+});
+window.addEventListener('hashchange', (event) => {
   cancelDecision();
+  if (
+    appPage.data.screen === 'profile' &&
+    appPage.dirty &&
+    appPage.fields.name !== appPage.data.me.name
+  ) {
+    history.replaceState(history.state, '', event.oldURL);
+    appPage.protectName(() => location.assign(event.newURL));
+    return;
+  }
   const q = invite();
   if (!appPage.data.loaded) {
     appPage.startQuery = q;

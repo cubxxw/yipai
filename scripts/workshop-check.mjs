@@ -51,6 +51,7 @@ async function check(p, name) {
 }
 try {
   const a = await context.newPage();
+  await a.goto(base + '/mini.html');
   await a.goto(base + '/#/studio');
   await press(a, 'template:clock');
   await a.fill('#title', '流星经过两秒半');
@@ -66,6 +67,19 @@ try {
   await a.getByText('离开创作页？').waitFor();
   await a.keyboard.press('Escape');
   assert.equal(await a.inputValue('#title'), '流星经过两秒半');
+  assert.equal(await a.inputValue('#seconds'), '2.5');
+  const exit = a.waitForEvent('dialog').then(async (dialog) => {
+    assert.equal(dialog.type(), 'beforeunload');
+    await dialog.dismiss();
+  });
+  await a.evaluate(() => history.back());
+  await exit;
+  assert.equal(await a.inputValue('#title'), '流星经过两秒半');
+  await a.evaluate(() => {
+    location.hash = '/mine/works';
+  });
+  await a.getByText('离开创作页？').waitFor();
+  await a.keyboard.press('Escape');
   assert.equal(await a.inputValue('#seconds'), '2.5');
   const hall = async (client, data) => {
     const r = data
@@ -100,6 +114,7 @@ try {
   await hall(other, { op: 'leave', id: room.id });
   assert.equal(await a.inputValue('#title'), '流星经过两秒半');
   await a.bringToFront();
+  assert.equal(await a.evaluate(() => document.activeElement.id), 'title');
   await press(a, 'save');
   await a.locator('.workshop .my-work').waitFor();
   const edit = await a
@@ -208,7 +223,32 @@ try {
     });
   await a.getByText('查看新版', { exact: true }).click();
   await a.locator('.suggestion [data-version="2"]').waitFor();
+  assert.equal(
+    (await a.locator('.suggestion .edition').innerText()).trim(),
+    'v2',
+  );
   await a.locator('.back').click();
+  await a.waitForSelector('.round-log');
+  if (!(await a.getByText('回到房间', { exact: true }).count()))
+    await a
+      .locator('.round-log .line')
+      .filter({ hasText: '今晚的流星 · v1' })
+      .click();
+  await a.getByText('回到房间', { exact: true }).click();
+  await a.locator('.again .primary').first().click();
+  const upgrade = a.locator('dialog.decision[open]');
+  await upgrade.getByText('使用新版规则？').waitFor();
+  assert.match(await upgrade.innerText(), /v1.*v2/);
+  if (shots)
+    await a.screenshot({
+      path: join(shots, 'extra-upgrade.png'),
+      mask: [a.locator('.self-code,.code,.pass-qr')],
+    });
+  await a.keyboard.press('Escape');
+  await a.locator('.again .primary').first().click();
+  await upgrade.getByText('用新版开局').click();
+  await a.waitForSelector('.timing');
+  await a.goto(base + '/mini.html#records');
   await a.waitForSelector('.round-log');
   await b.goto(base + '/#/mine/works');
   await press(b, 'manage:' + live.id);

@@ -1,6 +1,7 @@
 // Only included in the browser build. The session secret stays in the HttpOnly
 // cookie. Neither the login number nor a recovery code belongs in a URL.
 function restartHall(fragment = '') {
+  appPage.dirty = false;
   history.replaceState(null, '', location.pathname + fragment);
   location.reload();
 }

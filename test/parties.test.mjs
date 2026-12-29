@@ -368,6 +368,22 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     });
     await d(accept, 409);
     assert.deepEqual((await d({ op: 'room', id: single.id })).room.played, []);
+    const changed = await a({
+      op: 'next',
+      id: single.id,
+      seq: 2,
+      game: 'clock',
+      stamp: randomUUID(),
+    });
+    assert.equal(changed.room.g.roundNumber, 2);
+    assert.equal(changed.room.seq, 3);
+    const move = { op: 'play', id: single.id, seq: 3 };
+    await d({ ...move, seq: 2, value: 1 }, 409);
+    await a({ ...move, value: 3010 });
+    await d({ ...move, value: 3040 });
+    const latest = (await a(records)).records.entries[0];
+    assert.equal(latest.roundNumber, 2);
+    assert.equal(latest.seq, 3);
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });

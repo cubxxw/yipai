@@ -1424,3 +1424,9 @@ input {
 .deck.flow-deck {grid-template-columns:repeat(6,minmax(0,1fr))}
 .flow-deck .game {grid-column:span 2}
 .flow-deck .game.flow-pair {grid-column:span 3}
+
+.suggestion-art .edition {font-size:17px;color:#ffdd83;white-space:nowrap;font-weight:600}
+
+.reinvite {margin:22px auto 10px}
+.replayers {justify-content:center;flex-wrap:wrap;margin:10px 0}
+.replayers .pill {max-width:100%;min-height:44px;overflow-wrap:anywhere}

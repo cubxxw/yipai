@@ -86,9 +86,9 @@ export function panel(t, html) {
     '</div>' +
     html +
     '<p id="status" role="status"></p>';
-  modal.setAttribute('aria-labelledby','dialog-title');
+  modal.setAttribute('aria-labelledby', 'dialog-title');
   if (!modal.open) modal.showModal();
-  else modal.querySelector('button')?.focus({preventScroll:true});
+  else modal.querySelector('button')?.focus({ preventScroll: true });
   modal.scrollTop = 0;
 }
 export const close = () => {
@@ -100,12 +100,19 @@ modal.onclose = () => {
 };
 modal.addEventListener('keydown', (event) => {
   if (event.key !== 'Tab') return;
-  const items = [...modal.querySelectorAll('button:not(:disabled),input:not(:disabled),a[href],select,textarea,summary,[tabindex="0"]')].filter(n=>n.getClientRects().length);
+  const items = [
+    ...modal.querySelectorAll(
+      'button:not(:disabled),input:not(:disabled),a[href],select,textarea,summary,[tabindex="0"]',
+    ),
+  ].filter((n) => n.getClientRects().length);
   if (!items.length) return;
-  const current=items.indexOf(document.activeElement);
-  if (current < 0 || (event.shiftKey ? current === 0 : current === items.length-1)) {
+  const current = items.indexOf(document.activeElement);
+  if (
+    current < 0 ||
+    (event.shiftKey ? current === 0 : current === items.length - 1)
+  ) {
     event.preventDefault();
-    items[event.shiftKey ? items.length-1 : 0].focus();
+    items[event.shiftKey ? items.length - 1 : 0].focus();
   }
 });
 modal.onclick = (e) => {
@@ -127,11 +134,17 @@ export async function request(path, data, headers) {
         }
       : { cache: 'no-store', headers },
   );
-  if (r.headers.get('X-Yipai-Session') === 'changed') location.reload();
+  if (r.headers.get('X-Yipai-Session') === 'changed') {
+    window.dispatchEvent(new Event('yipai-session-ended'));
+    location.reload();
+  }
   const out = await r.json();
   if (path === 'boot' && r.ok) player = out.me.id;
   if (path === 'recover' && r.ok) player = null;
-  if (!r.ok) throw Object.assign(Error(out.error || '没能连接一拍。'), {status:r.status});
+  if (!r.ok)
+    throw Object.assign(Error(out.error || '没能连接一拍。'), {
+      status: r.status,
+    });
   return out;
 }
 export async function copy(s) {
