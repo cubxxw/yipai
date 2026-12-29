@@ -105,7 +105,10 @@ try {
     await visible(a, '.cards');
     await shot(a, 'custom');
     await a.locator('.card').last().click();
+    await visible(a, '.player .receipt');
+    const published = a.waitForResponse((r) => r.url() === url + '/api/save');
     await act(a, 'publish');
+    assert.equal((await published).ok(), true);
     await visible(a, '.tile');
     await go(b, 'community', '.tile');
     await b.locator('.tile').first().click();

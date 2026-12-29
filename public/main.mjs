@@ -1623,7 +1623,8 @@ async function act(a, x, btn) {
     case 'publish': {
       const ep = serial;
       const definition = preview || !$('.form') ? editing.definition : read();
-      const editorPane = $('main');
+      // Playtesting renders a player section in place of the editor's main.
+      const editorPane = $('main, section.player') || app;
       const label = [...btn.childNodes];
       editorPane.inert = true;
       editorPane.setAttribute('aria-busy', 'true');
