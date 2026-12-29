@@ -374,7 +374,10 @@ Page({
     if (!this.visible) return;
     if (this.data.offline) return this.schedule();
     const { screen, busy, running, loaded } = this.data;
-    if (api.web && api.confirming?.()) return this.schedule();
+    if (this.decision || (api.web && api.confirming?.()))
+      return this.schedule();
+    if (!busy && this.restoreRecords)
+      return this.load(this.restoreRecords, 'records');
     if (!loaded && !busy && this.data.retryable && this.failed)
       return this.startScreen(this.startQuery);
     if (!busy && screen === 'account') await this.pollLogin();
@@ -458,6 +461,8 @@ Page({
   async load(b, screen, silent = false) {
     if (!silent && this.data.busy) return;
     const id = ++this.requestId;
+    this.restoreRecords = null;
+    this.recordRequest = b.op === 'records' ? { id, query: b } : null;
     const pick =
       b.op === 'first-number' ||
       b.op === 'join-number' ||
@@ -472,9 +477,14 @@ Page({
       });
     try {
       const db = await api.call(b);
+      if (id === this.requestId && b.op === 'records' && this.data.offline) {
+        this.restoreRecords = b;
+        this.sig = '';
+        this.setData({ records: null, expanded: '', busy: false });
+        return;
+      }
       if (
         id !== this.requestId ||
-        (this.data.offline && b.op === 'records' && silent) ||
         (silent && (this.dirty || this.data.running))
       )
         return;
@@ -649,6 +659,7 @@ Page({
         picking: unsure ? b.value : null,
       });
     } finally {
+      if (this.recordRequest?.id === id) this.recordRequest = null;
       this.schedule();
     }
   },
@@ -667,6 +678,7 @@ Page({
   },
   open(screen, remember = true) {
     if (this.data.busy) return;
+    this.restoreRecords = null;
     if (screen === 'practice') {
       this.registrationDraft =
         this.data.screen === 'register' ? this.fields.nickname : undefined;
@@ -1225,12 +1237,36 @@ Page({
     );
   },
   confirm(title, content, fn) {
+    if (this.decision) return;
+    // A consent belongs to the exact player, request, round and Agent shown.
+    const context = () => {
+      const { me, screen, room, match, agent } = this.data;
+      return [
+        this.requestId,
+        me?.id,
+        screen,
+        room?.id,
+        room?.seq,
+        match?.contest,
+        agent?.id,
+      ];
+    };
+    const scope = context();
+    this.decision = scope;
+    const release = () => {
+      if (this.decision === scope) this.decision = null;
+    };
     return wx.showModal({
       title,
       content,
       success: (r) => {
-        if (r.confirm) fn();
+        const active =
+          this.decision === scope &&
+          context().every((entry, i) => scope[i] === entry);
+        release();
+        if (r.confirm && active) fn();
       },
+      fail: release,
     });
   },
   rotate() {
@@ -1619,7 +1655,9 @@ Page({
     this.setData({ enteringCode: true });
   },
   connect() {
-    if (!/^[A-F0-9]{10}$/i.test((this.fields.pin || '').replace(/[ -]/g, '')))
+    const code = (this.fields.pin || '').replace(/[ -]/g, '').toUpperCase();
+    const room = this.data.room?.id;
+    if (!/^[A-F0-9]{10}$/i.test(code))
       return this.setData({ fieldError: '请输入助手刚申请的 10 位连接码' });
     this.confirm(
       '连接个人 Agent？',
@@ -1630,8 +1668,8 @@ Page({
         this.load(
           {
             op: 'confirm-device',
-            code: this.fields.pin,
-            room: this.data.room?.id,
+            code,
+            room,
           },
           'agent',
         ).then(() => {

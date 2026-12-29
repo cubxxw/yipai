@@ -225,6 +225,10 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     assert.equal(late.preview.rows, undefined);
     assert.equal(last.rows[0].note, '3 分');
     assert.equal(last.rows[1].note, '0 分');
+    const lateGuest = await web();
+    await lateGuest({ op: 'enter', code });
+    await lateGuest({ ...ask, seq: 3 }, 403);
+    await lateGuest({ op: 'leave', id });
     const { room: daily } = await a({
       ...next,
       game: 'daily-walk',

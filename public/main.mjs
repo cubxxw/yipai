@@ -112,7 +112,9 @@ function layout(content, cls = '') {
       ? '<div class="hall-links"><a href="/mini.html#connect">Agent</a><a href="/mini.html#friends">朋友</a><a href="/mini.html#profile">我的</a>' +
         (route === 'quick'
           ? link('studio', '创建玩法', 'create')
-          : link('create', '创建', 'create')) +
+          : route === 'race'
+            ? link('reports', '战报', 'create')
+            : link('create', '创建', 'create')) +
         '</div>'
       : '<div class="tools">' +
         search +
@@ -871,6 +873,7 @@ async function navigate() {
       const active = state.arena.live.filter((r) => r.week);
       layout(
         title('七天赛与往期排名') +
+          link('', '进入比赛大厅', 'soft full') +
           (active.length
             ? sub('进行中') +
               active
@@ -885,10 +888,7 @@ async function navigate() {
             : '') +
           sub('往期排名') +
           (archiveList(state) ||
-            empty(
-              '还没有已结算的七天赛。结算后，排名会保留在这里。',
-              link('', '查看比赛', 'minor'),
-            )),
+            empty('还没有已结算的七天赛。结算后，排名会保留在这里。')),
         'narrow',
       );
     } else if (route === 'reports') {

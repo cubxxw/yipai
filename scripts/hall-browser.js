@@ -11,6 +11,7 @@ const notify = (title) => {
 // Use the browser top layer. Keep the safe action focused, including on Enter.
 function confirmChoice({ title, content, success }) {
   if (document.querySelector('dialog[open]')) return;
+  const url = location.href;
   const box = document.createElement('dialog');
   box.className = 'decision';
   box.setAttribute('aria-labelledby', 'decision-title');
@@ -40,7 +41,10 @@ function confirmChoice({ title, content, success }) {
         : '确认');
   box.onclose = () => {
     box.remove();
-    success({ confirm: box.returnValue === 'yes' });
+    success({
+      confirm:
+        box.returnValue === 'yes' && location.href === url && !box.invalid,
+    });
   };
   document.body.append(box);
   box.showModal();
@@ -475,7 +479,15 @@ window.Page = (page) => {
     if (status.textContent !== message) status.textContent = message;
   };
 };
+function cancelDecision() {
+  for (const box of document.querySelectorAll('dialog.decision')) {
+    box.invalid = true;
+    if (box.open) box.close('no');
+  }
+}
+window.addEventListener('pagehide', cancelDecision);
 window.addEventListener('hashchange', () => {
+  cancelDecision();
   const q = invite();
   if (!appPage.data.loaded) {
     appPage.startQuery = q;
@@ -504,8 +516,16 @@ window.addEventListener('resize', () => {
 function updateConnection() {
   if (!appPage) return;
   const offline = !navigator.onLine;
+  if (offline) cancelDecision();
   if (offline && appPage.data.screen === 'room') appPage.cancelTimer();
-  if (offline && appPage.data.screen === 'records') {
+  if (offline && (appPage.data.screen === 'records' || appPage.recordRequest)) {
+    if (appPage.recordRequest?.id === appPage.requestId) {
+      appPage.requestId++;
+      appPage.restoreRecords = appPage.recordRequest.query;
+      appPage.recordRequest = null;
+      appPage.setData({ busy: false });
+    } else if (appPage.data.screen === 'records')
+      appPage.restoreRecords = appPage.readTarget();
     appPage.sig = '';
     appPage.setData({ offline, records: null, expanded: '' });
   } else appPage.setData({ offline });

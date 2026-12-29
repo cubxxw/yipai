@@ -87,6 +87,43 @@ try {
   await cold.getByText(/网络已断开/).waitFor();
   await cold.context().setOffline(false);
   await cold.waitForSelector('.register [data-field=nickname]');
+  // A different connection code in this tab invalidates an open approval.
+  const beginPair = async () =>
+    (
+      await (
+        await cold.request.post(origin + '/api/agent/v1/connect', { data: {} })
+      ).json()
+    ).code;
+  const firstPin = await beginPair(),
+    secondPin = await beginPair();
+  const pinLink = (pin) => hall + '#connect=' + pin;
+  await cold.goto(pinLink(firstPin));
+  await cold.waitForSelector('.handshake');
+  await text(cold, '确认连接');
+  await cold.waitForSelector('dialog.decision[open] button[value=no]:focus');
+  await cold.goto(pinLink(secondPin));
+  await cold.locator('dialog.decision').waitFor({ state: 'detached' });
+  await cold.waitForFunction(
+    (pin) =>
+      document.querySelector('[data-field=pin]')?.value.replace('-', '') ===
+      pin,
+    secondPin,
+  );
+  assert(!(await state(cold)).agent);
+  await text(cold, '确认连接');
+  await cold.keyboard.press('Escape');
+  await cold.locator('dialog.decision').waitFor({ state: 'detached' });
+  assert(!(await state(cold)).agent);
+  await text(cold, '确认连接');
+  await cold.locator('dialog.decision button[value=yes]').click();
+  await cold
+    .getByText(/已连接/)
+    .first()
+    .waitFor();
+  assert((await state(cold)).agent);
+  console.log(
+    'PASS switching connection links cancels stale consent, Escape and explicit confirmation',
+  );
   await cold.close();
   await check(p, 'home', 'small');
   await click(p, '[data-to=search]');

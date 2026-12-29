@@ -30,6 +30,7 @@ async function raceHome(p) {
     await p.locator('.navitem[data-to=profile]').click();
     await p.getByText('对局记录', { exact: true }).click();
     await p.locator('[data-path=weeks]').click();
+    await p.getByText('进入比赛大厅', { exact: true }).click();
   }
 }
 async function player(name, n) {
