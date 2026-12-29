@@ -1,3 +1,4 @@
+import { acceptTestDecisions } from './test-consent.mjs';
 // Run after npm run build. All players, rooms and login sessions are disposable.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -31,6 +32,7 @@ async function player(width, height) {
     if (r.status() >= 400) errors.push(r.status());
   });
   p.on('dialog', (d) => d.accept());
+  await acceptTestDecisions(p);
   await p.goto(origin);
   await p.waitForSelector('.home .game');
   assert.equal(p.url(), hall);
@@ -77,15 +79,24 @@ async function check(p, screen, name = screen) {
 try {
   const p = await player(320, 568),
     b = await player(390, 844);
+  const cold = await browser.newPage();
+  await cold.route('**/api/hall*', (r) => r.abort(), { times: 1 });
+  await cold.goto(hall + '#register');
+  await cold.waitForSelector('.error');
+  await cold.context().setOffline(true);
+  await cold.getByText(/网络已断开/).waitFor();
+  await cold.context().setOffline(false);
+  await cold.waitForSelector('.register [data-field=nickname]');
+  await cold.close();
   await check(p, 'home', 'small');
-  await click(p,'[data-to=search]');
-  await p.fill('[data-field=search]','别撞号');
-  await check(p,'search');
-  await click(p,'.search-line');
-  await check(p,'suggestion');
-  assert.equal((await state(p)).rooms.length,0);
-  await click(p,'.back');
-  await click(p,'.back');
+  await click(p, '[data-to=search]');
+  await p.fill('[data-field=search]', '别撞号');
+  await check(p, 'search');
+  await click(p, '.search-line');
+  await check(p, 'suggestion');
+  assert.equal((await state(p)).rooms.length, 0);
+  await click(p, '.back');
+  await click(p, '.back');
   await p.locator('.nav [data-to=register]').press('Enter');
   await p.waitForSelector('.register [aria-level="1"]:focus');
   await p.locator('.back').press('Enter');
@@ -170,10 +181,36 @@ try {
   await click(p, '[data-game=number]');
   await click(p, '.option:last-child');
   await b.waitForSelector('.friends .notice-invite');
-  await check(b,'friends','inbox');
-  await text(b, '加入房间');
+  await check(b, 'friends', 'inbox');
+  await b.goto(origin + '/#/quick');
+  const banner = b.locator('#room-inbox a');
+  await banner.waitFor();
+  assert.equal(await banner.getAttribute('target'), null);
+  if (shots) await b.screenshot({ path: join(shots, 'extra-quick.png') });
+  await banner.click();
+  await b.waitForSelector('.preview');
+  await text(b, '先加入，稍后选牌');
   await click(b, '.option:first-child');
   await b.waitForSelector('.again,.duel');
+  await click(b, '.rematch-ask');
+  await b.getByText('已提议 · 撤回').waitFor();
+  await p.getByText(/想再来一局/).waitFor();
+  await p.goto(hall + '#friends');
+  await click(p, '.friend-initial');
+  await p.locator('.friend-panel').waitFor();
+  await check(p, 'friends', 'extra-friend-detail');
+  await p.goto(hall);
+  for (const width of [320, 390, 1280]) {
+    await p.setViewportSize({ width, height: width === 320 ? 640 : 844 });
+    await p.waitForSelector('.home.returning .game');
+    await check(p, 'home', 'extra-return' + width);
+    const rect = await p.locator('.game').first().boundingBox();
+    assert(
+      rect.y + rect.height <= p.viewportSize().height,
+      'returning games below fold ' + width,
+    );
+  }
+  await p.setViewportSize({ width: 320, height: 568 });
   await p.goto(hall + '#profile');
   await check(p, 'profile');
   await text(p, '对局记录');
@@ -182,6 +219,11 @@ try {
   await p.waitForSelector('.breakdown');
   assert.equal(await p.locator('.breakdown .line').count(), 2);
   await check(p, 'records', 'detail');
+  await p.context().setOffline(true);
+  await p.getByText(/网络已断开/).waitFor();
+  assert.equal(await p.locator('.breakdown,.round-log').count(), 0);
+  await p.context().setOffline(false);
+  await click(p, '.round-log .line');
   await text(p, '原房再来一局');
   await click(p, '.option:first-child');
   await b.waitForSelector('.number-room .option');
@@ -208,7 +250,8 @@ try {
   await p.locator('[data-a="save"]').click();
   await p.locator('[data-a^="discard:"]').waitFor();
   await p.locator('[data-a^="discard:"]').click();
-  await p.locator('[data-a^="discard:"]').waitFor({state:'detached'});
+  await p.locator('dialog [data-a^="erase:"]').click();
+  await p.locator('[data-a^="discard:"]').waitFor({ state: 'detached' });
   await p.locator('.logo').click();
   await p.waitForSelector('.home');
   assert.equal((await state(p)).me.id, claimed.me.id);

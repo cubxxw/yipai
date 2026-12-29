@@ -109,14 +109,14 @@ try {
     'touch, handoff, human duel, automatic reveal and directed rematch OK',
   );
   await a.goto(url + '/#/mine');
-  await click(a, 'agent');
+  await click(a, 'local-agent');
   await click(a, 'prepare');
   await a.getByText('雨刚停，你会推开哪扇门？').waitFor();
   await tap(a, 0);
   await a.getByText('Codex猜中了！').waitFor();
   const ai = await send(a);
   await c.goto(url + '/#/mine');
-  await click(c, 'agent');
+  await click(c, 'local-agent');
   await c.locator('dialog details summary').click();
   await click(c, 'manual-device');
   await c.fill('#botName', '月球');

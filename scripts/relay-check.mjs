@@ -1,3 +1,4 @@
+import { acceptTestDecisions } from './test-consent.mjs';
 // UI + actual stdio MCP + local database, with an isolated agent directory.
 // No real recipients, live health data, external chat or persistent schedule.
 import assert from 'node:assert/strict';
@@ -37,6 +38,7 @@ const out = process.env.YIPAI_RELAY_SHOTS || 'shots/relay';
 mkdirSync(out, { recursive: true });
 a.setDefaultTimeout(16000);
 a.on('dialog', (d) => d.accept());
+await acceptTestDecisions(a);
 const errors = [];
 a.on('pageerror', (e) => errors.push(e.message));
 const screen = async (name) => {

@@ -486,3 +486,16 @@ body:has(.hall-links) .minor, body:has(.hall-links) .soft {min-height:44px}
   .top:has(.hall-links) .logo {font-size:18px;gap:3px;}
   .top:has(.hall-links) .logo img {width:32px}
 }
+
+/* Keep invitations above raised game tiles, including while scrolling. */
+#room-inbox:not([hidden]) {position:sticky;top:8px;z-index:40;isolation:isolate;pointer-events:none;padding:0 14px}
+#room-inbox a {position:relative;pointer-events:auto;border:1px solid #7796c959;box-shadow:0 10px 30px #020a20a6;overflow-wrap:anywhere}
+body:has(.hall-links) .logo, body:has(.hall-links) .tabs a {display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+body:has(.hall-links) .tabs {display:flex;justify-content:space-between;gap:6px;font-size:clamp(14px,3.8vw,17px);flex-wrap:wrap}
+body:has(.hall-links) :is(a,button,input,textarea,select):focus-visible {outline:3px solid #ffda66;outline-offset:3px;border-radius:9px}
+body:has(.hall-links) .templates {grid-template-columns:repeat(4,minmax(0,1fr))}
+body:has(.hall-links) .writer-note {font-size:14px;margin-top:10px;color:#bfcee7}
+@media(min-width:900px){
+  body:has(.hall-links) .studio.narrow {max-width:860px;width:88%}
+  body:has(.hall-links) .templates {grid-template-columns:repeat(8,minmax(0,1fr))}
+}

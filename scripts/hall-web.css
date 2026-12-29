@@ -632,3 +632,41 @@ textarea.question-input:focus { outline: 2px solid #ffda66; outline-offset: 1px;
  .shell.web.room:not(.number-room):not(.waiting) .deck .legend {padding:26px 12px 12px}
  .shell.web.room:not(.number-room):not(.waiting) .play-icon {position:absolute;top:10px;right:10px}
 }
+
+.decision {
+  box-sizing:border-box; width:min(390px,calc(100vw - 32px)); max-height:86dvh;
+  margin:auto; padding:24px; color:#fff; background:linear-gradient(145deg,#1b3156,#101d36);
+  border:1px solid #a1bfea44; border-radius:24px; box-shadow:0 16px 68px #0008; overflow-wrap:anywhere;
+}
+.decision::backdrop { background:#03091bc9; backdrop-filter:blur(6px) }
+.decision h2 {font-size:21px;line-height:1.35;margin:0}
+.decision p {color:#c6d3e8;font-size:15px;line-height:1.65;margin:12px 0 22px}
+.decision form {display:flex;gap:12px}
+.decision button {border:0;min-height:46px;background:#2a4063;color:white;flex:1;font:inherit;font-weight:600;border-radius:14px;cursor:pointer}
+.decision button[value=yes] {background:#ffda62;color:#101c35}
+.decision button:focus-visible {outline:3px solid #ffda62;outline-offset:4px}
+body:has(.decision[open]) {overflow:hidden}
+.web .recovery-note {background:#1b3156;padding:16px 18px 6px;border-radius:18px;margin:12px 0}
+.web .recovery-note .flex {justify-content:space-between;margin-top:6px}
+
+.web.home .shelf-tools .create-link > wx-view:last-child {display:inline-flex;gap:0}
+@media (max-width:819px) {
+ .web.home.returning .intro {padding:10px 0 4px}
+ .web.home.returning .intro .big {font-size:clamp(25px,7vw,32px);overflow-wrap:anywhere}
+ .web.home.returning .subtitle {margin-top:10px; font-size:14px}
+ .web.home.returning .roster {font-size:15px}
+ .web.home.returning .actions {margin-top:14px}
+ .web.home.returning .alternatives {margin:3px 0 0;min-height:44px}
+ .web.home .close-friends {display:flex;align-items:center;gap:10px;margin:6px 0}
+ .web.home .close-friends .heading{margin:0;flex-shrink:0;white-space:nowrap}
+ .web.home .close-friends .heading > wx-text {display:none}
+ .web.home .mates {margin:0;overflow-x:auto;flex-wrap:nowrap;min-width:0;scrollbar-width:none;flex:1}
+ .web.home .mates .pill {flex-shrink:0;min-height:44px}
+ .web.home.returning .library .heading {font-size:17px;min-height:44px;margin:0 0 6px}
+ .web.home.returning .library {margin-top:6px}
+ .web.home.returning .shelf-bar {margin-top:6px}
+}
+@media(min-width:1024px){
+ .shell.web:is(.records,.friends,.profile,.search,.agent,.account) {max-width:840px}
+ .web .results-cover .panorama {object-position:50% 50%}
+}

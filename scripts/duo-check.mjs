@@ -1,3 +1,4 @@
+import { acceptTestDecisions } from './test-consent.mjs';
 // Private test server, two browser identities and synthetic Agent clients. No social delivery.
 import { chromium } from 'playwright-core';
 import { platform } from '../server.mjs';
@@ -23,6 +24,7 @@ async function player(width, name) {
     isMobile: true,
   });
   page.on('dialog', (d) => d.accept());
+  await acceptTestDecisions(page);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('response', (r) => {
     if (r.status() >= 400) errors.push([r.status(), new URL(r.url()).pathname]);

@@ -8,6 +8,43 @@ const notify = (title) => {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (toast.hidden = true), 2300);
 };
+// Use the browser top layer. Keep the safe action focused, including on Enter.
+function confirmChoice({ title, content, success }) {
+  if (document.querySelector('dialog[open]')) return;
+  const box = document.createElement('dialog');
+  box.className = 'decision';
+  box.setAttribute('aria-labelledby', 'decision-title');
+  box.setAttribute('aria-describedby', 'decision-body');
+  box.innerHTML =
+    '<h2 id="decision-title"></h2><p id="decision-body"></p><form method="dialog"><button value="no" autofocus>取消</button><button value="yes">确认</button></form>';
+  box.querySelector('h2').textContent = title;
+  box.querySelector('p').textContent = content;
+  const choices = {
+    '生成一次性找回码？': '生成新码',
+    '使用找回码并退出原设备？': '找回账号',
+    '断开 Agent？': '断开',
+    '退出本设备？': '退出',
+    请先保存找回码: '生成找回码',
+    '先回大厅？': '回大厅',
+    '停止本次计时？': '停止计时',
+    '关闭好友与对局授权？': '关闭授权',
+    '允许查看好友与对局？': '允许',
+  };
+  const yes = box.querySelector('[value=yes]');
+  yes.textContent =
+    choices[title] ||
+    (title.startsWith('允许')
+      ? '允许'
+      : title.startsWith('移除')
+        ? '移除'
+        : '确认');
+  box.onclose = () => {
+    box.remove();
+    success({ confirm: box.returnValue === 'yes' });
+  };
+  document.body.append(box);
+  box.showModal();
+}
 window.wx = {
   createVideoContext: () => ({
     pause() {
@@ -23,8 +60,7 @@ window.wx = {
   stopPullDownRefresh() {},
   pageScrollTo: () => scrollTo(0, 0),
   showToast: ({ title }) => notify(title),
-  showModal: ({ title, content, success }) =>
-    success({ confirm: window.confirm(title + '\n' + content) }),
+  showModal: confirmChoice,
   setClipboardData({ data, success, fail }) {
     navigator.clipboard?.writeText(data).then(success, fail) || fail();
   },
@@ -77,6 +113,7 @@ function invite() {
 }
 let movie;
 window.YipaiBrowser = {
+  confirming: () => !!document.querySelector('dialog[open]'),
   clip: (b) => rpc(b, '/api/hall/clip'),
   videoTime: () => movie?.currentTime || 0,
   chooseClip() {
@@ -230,7 +267,28 @@ const buildNode = (x) => {
       n.tabIndex = 0;
       n.onclick = () => {
         if (!n.hasAttribute('disabled') && !appPage.data.busy) {
-          if(appPage.data.offline && ['play','choose','accept','join','firstNumber','joinNumber','game','submitCustom','submitMetric','create','replayRecord','again','race','connect','friend','record','registerPlayer'].includes(v))
+          if (
+            appPage.data.offline &&
+            [
+              'play',
+              'choose',
+              'accept',
+              'join',
+              'firstNumber',
+              'joinNumber',
+              'game',
+              'submitCustom',
+              'submitMetric',
+              'create',
+              'replayRecord',
+              'again',
+              'race',
+              'connect',
+              'friend',
+              'record',
+              'registerPlayer',
+            ].includes(v)
+          )
             return notify('网络已断开，恢复后再试');
           fire(v);
         }
@@ -248,10 +306,11 @@ const buildNode = (x) => {
         throw Error('Unknown artwork');
       n.style.backgroundImage = 'url("' + v + '")';
     } else if (k === 'bindinput') {
-      n.oninput = e => { if (v !== 'searchInput' || !e.isComposing) fire(v,n.value); };
-      if (v==='searchInput') n.oncompositionend=()=>fire(v,n.value);
-    }
-    else if (k === 'bindconfirm')
+      n.oninput = (e) => {
+        if (v !== 'searchInput' || !e.isComposing) fire(v, n.value);
+      };
+      if (v === 'searchInput') n.oncompositionend = () => fire(v, n.value);
+    } else if (k === 'bindconfirm')
       n.onkeydown = (e) => {
         if (e.key === 'Enter' && !e.isComposing) fire(v, n.value);
       };
@@ -260,8 +319,13 @@ const buildNode = (x) => {
       // wcc normalizes aria-label / aria-expanded into camelCase.
       n.setAttribute(k.replace(/^aria(?=[A-Z])/, 'aria-'), String(v));
   }
-  if(appPage.data.offline && ['choose','firstNumber','joinNumber','record','accept'].includes(n.action))
-    n.setAttribute('disabled','');
+  if (
+    appPage.data.offline &&
+    ['choose', 'firstNumber', 'joinNumber', 'record', 'accept'].includes(
+      n.action,
+    )
+  )
+    n.setAttribute('disabled', '');
   if (n.action && n.hasAttribute('disabled')) {
     n.tabIndex = -1;
     n.setAttribute('aria-disabled', 'true');
@@ -305,9 +369,22 @@ function outlineHall() {
 window.Page = (page) => {
   appPage = page;
   page.data.offline = !navigator.onLine;
+  try {
+    page.data.justRecovered = sessionStorage.getItem('yp-recovered') === 'yes';
+    sessionStorage.removeItem('yp-recovered');
+  } catch {
+    /* Storage may be disabled in an embedded browser. */
+  }
   Object.assign(page, accountPage);
   const returnTargets = new Map();
   page.setData = (patch) => {
+    // Do not replace a running timing button between pointerdown and click.
+    if (patch.elapsed && Object.keys(patch).length === 1) {
+      page.data.elapsed = patch.elapsed;
+      const timer = main.querySelector('.timing .elapsed');
+      if (timer) timer.textContent = patch.elapsed;
+      return;
+    }
     const prev = { ...page.data };
     const active = document.activeElement;
     const focused =
@@ -400,6 +477,10 @@ window.Page = (page) => {
 };
 window.addEventListener('hashchange', () => {
   const q = invite();
+  if (!appPage.data.loaded) {
+    appPage.startQuery = q;
+    return appPage.startScreen(q);
+  }
   if (q.friend) appPage.load({ op: 'see-friend', card: q.friend });
   else if (q.friends) appPage.load({ op: 'friends' }, 'friends');
   else if (q.play === 'number') appPage.load({ op: 'try-number' });
@@ -424,7 +505,10 @@ function updateConnection() {
   if (!appPage) return;
   const offline = !navigator.onLine;
   if (offline && appPage.data.screen === 'room') appPage.cancelTimer();
-  appPage.setData({ offline });
+  if (offline && appPage.data.screen === 'records') {
+    appPage.sig = '';
+    appPage.setData({ offline, records: null, expanded: '' });
+  } else appPage.setData({ offline });
   if (!offline && appPage.visible) appPage.poll();
 }
 window.addEventListener('offline', updateConnection);

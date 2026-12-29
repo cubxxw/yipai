@@ -1,3 +1,4 @@
+import { acceptTestDecisions } from './test-consent.mjs';
 // A phone-size guest plays against a desktop player, then a new browser
 // signs in as the desktop player. Only temporary test data in a disposable Chrome profile.
 import { chromium } from 'playwright-core';
@@ -32,6 +33,7 @@ async function page(width, height, persist = false) {
   } else p = await browser.newPage(options);
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('dialog', (d) => d.accept());
+  await acceptTestDecisions(p);
   p.setDefaultTimeout(10000);
   return p;
 }
@@ -100,7 +102,9 @@ try {
   await action(c, 'login');
   await c.getByText('回到房间').waitFor();
   console.log('Login complete. Restarting the temporary Chrome profile.');
+  await c.close();
   await savedProfile.close();
+  console.log('Temporary profile closed.');
   c = await page(390, 844, true);
   await c.goto(base);
   console.log('Browser relaunched. Checking the original room.');
@@ -140,6 +144,15 @@ try {
   assert.equal(await field.getAttribute('type'), 'password');
   await field.fill(backup);
   await action(c, 'recover');
+  await c.getByText('账号已找回，原找回码已失效').waitFor();
+  await tap(c, '生成新找回码');
+  await c.locator('.backup-value').waitFor();
+  assert(
+    (await c.locator('.backup-value').textContent()) !== backup,
+    'recovery code must rotate',
+  );
+  await action(c, 'devices');
+  await c.locator('.back').click();
   await c.getByText('回到房间').waitFor();
   await a.getByText('开房间', { exact: true }).waitFor();
   await b.reload();

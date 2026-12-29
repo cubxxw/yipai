@@ -155,7 +155,7 @@ function settings({ kind, config: c }) {
   }
 }
 let draft;
-export function editor({ definition: g, id }, source, canCompose) {
+export function editor({ definition: g, id }, source, canCompose, localWriter) {
   draft = g;
   return (
     '<div class="row between"><h1>' +
@@ -165,6 +165,9 @@ export function editor({ definition: g, id }, source, canCompose) {
       ? b('smart', ic('star') + '说一句想法', 'minor')
       : b('import', ic('star') + '导入', 'minor')) +
     '</div>' +
+    (localWriter && !canCompose
+      ? '<p class="writer-note">未检测到本机 Codex，可用模板或导入玩法。</p>'
+      : '') +
     (!id
       ? '<div class="templates">' +
         catalog
@@ -174,7 +177,7 @@ export function editor({ definition: g, id }, source, canCompose) {
               '<img src="' +
                 img(x.kind) +
                 '" alt=""><span>' +
-                x.title +
+                (x.id === 'steps' ? '比步数' : x.title) +
                 '</span>',
               x.kind === g.kind ? 'selected' : '',
             ),

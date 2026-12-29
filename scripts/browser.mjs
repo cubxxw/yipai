@@ -65,8 +65,8 @@ try {
     await shot(p, name);
   }
   await a.locator('.create').click();
-  await visible(a,'.form');
-  await act(a,'smart');
+  await visible(a, '.form');
+  await act(a, 'smart');
   await visible(a, '#idea');
   await shot(a, 'composer');
   if (process.env.LIVE) {
@@ -209,8 +209,32 @@ try {
       }
       console.log(k, 'OK');
     }
+    // Finishing B in the background must not retarget A's editor or publish B.
+    const boot = async () => (await a.request.get(url + '/api/boot')).json();
+    const prior = (await boot()).mine.find((g) => g.draft.title === '想得一样');
+    const background = await a.request.post(url + '/api/compose', {
+      headers: { origin: url },
+      data: { idea: '生成另一份草稿' },
+    });
+    assert.equal(background.ok(), true);
+    const result = (await boot()).job;
+    assert.equal(result.state, 'ready');
+    await go(a, 'edit/' + prior.id, '.form');
+    await a.getByText(/已保存到「我的创作」/).waitFor();
+    assert.equal(await a.inputValue('#title'), '想得一样');
+    await a.fill('#title', '只修改这份');
+    await act(a, 'publish');
+    await visible(a, '.tile');
+    const saved = (await boot()).mine;
+    assert.equal(
+      saved.find((g) => g.id === prior.id).draft.title,
+      '只修改这份',
+    );
+    const separate = saved.find((g) => g.id === result.id);
+    assert.equal(separate.draft.title, '两张车票');
+    assert.equal(separate.published, false);
     await go(a, 'studio', '.form');
-    await act(a,'smart');
+    await act(a, 'smart');
     await a.fill('#idea', '试试夜车');
     await act(a, 'compose');
     await visible(a, '.stage');

@@ -58,6 +58,32 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
       (await b({ op: 'friend', id: aa.me.id })).edges[0].status,
       'friend',
     );
+    const lobby = (
+      await a({ op: 'create', stamp: randomUUID(), friends: [bb.me.id] })
+    ).room;
+    const vote = { op: 'suggest-game', id: lobby.id, game: 'clock' };
+    await d(vote, 403);
+    await a(vote, 409);
+    await b({ op: 'enter', id: lobby.id });
+    await b({ ...vote, game: 'unknown' }, 400);
+    assert.equal((await b(vote)).room.vote, 'clock');
+    assert.match(
+      (await a({ op: 'room', id: lobby.id })).room.proposals,
+      /停在/,
+    );
+    await b({ ...vote, game: '' });
+    assert.equal((await a({ op: 'room', id: lobby.id })).room.proposals, '');
+    await b(vote);
+    await a({
+      op: 'next',
+      game: 'clock',
+      id: lobby.id,
+      seq: 0,
+      stamp: randomUUID(),
+    });
+    await b(vote, 409);
+    assert.equal((await b({ op: 'room', id: lobby.id })).room.vote, '');
+    await a({ op: 'leave', id: lobby.id });
     const create = {
       op: 'create',
       stamp: randomUUID(),
@@ -120,6 +146,13 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
       { op: 'next', id, seq: 1, game: 'number', stamp: randomUUID() },
       403,
     );
+    const ask = { op: 'suggest-again', seq: 1, id, on: true };
+    await a(ask, 403);
+    await d(ask, 403);
+    await b(ask);
+    assert((await a(read)).room.wantsMore);
+    assert(!(await b({ ...ask, on: false })).room.requested);
+    await b(ask);
     const next = {
       op: 'next',
       id,
@@ -132,6 +165,8 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     };
     await a(next);
     await a(next);
+    assert.equal((await b(read)).room.requested, false);
+    await b(ask, 409);
     await c(first, 409);
     await a({ ...first, seq: 2, value: 1 });
     const hidden = (await b({ ...first, seq: 2, value: 0 })).room;
@@ -279,6 +314,16 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     assert.equal(pairResult.room.team.length, 2);
     assert.equal(pairResult.room.difference, '你落后 2 分');
     assert.equal(pairResult.me.name, join.name);
+    const total = (await a({ op: 'records' })).records;
+    assert.deepEqual(total.duel, {
+      wins: 1,
+      losses: 0,
+      draws: 0,
+      played: 1,
+      percent: 100,
+    });
+    assert.equal((await d({ op: 'records' })).records.duel.losses, 1);
+    assert.equal(total.entries[0].partner, null);
     const retry = await d(accept);
     assert.deepEqual(retry.room.rows, pairResult.room.rows);
     await d({ ...accept, value: 1 }, 409);

@@ -32,6 +32,9 @@ const accountPage = {
       }
     }
   },
+  laterBackup() {
+    this.setData({ justRecovered: false });
+  },
   restoreHere() {
     this.open('account');
     this.returnAfterLogin = this.pinHint ? '#connect&resume' : '';
@@ -108,7 +111,7 @@ const accountPage = {
           '生成一次性找回码？',
           '原找回码会立即失效。请将新码存入密码管理器，不要发给任何人或 Agent。',
           () => {
-            if (this.data.screen === 'welcome') {
+            if (this.data.screen === 'welcome' || this.data.justRecovered) {
               this.open('account');
               this.setData({ accountState: null });
             }
@@ -161,6 +164,13 @@ const accountPage = {
       const r = await accountRequest(op, data);
       if (id !== this.requestId) return;
       if (op === 'logout') return restartHall();
+      if (op === 'recover') {
+        try {
+          sessionStorage.setItem('yp-recovered', 'yes');
+        } catch {
+          /* No credential is stored. */
+        }
+      }
       if (['login', 'recover'].includes(op))
         return restartHall(this.returnAfterLogin);
       this.fields = {};
@@ -182,7 +192,9 @@ const accountPage = {
       }
       if (op === 'request') r.code = r.code.slice(0, 4) + ' ' + r.code.slice(4);
       this.setData({
-        ...(op === 'backup' ? { recoverySaved: false } : {}),
+        ...(op === 'backup'
+          ? { recoverySaved: false, justRecovered: false }
+          : {}),
         accountState: { mode: r.devices ? 'devices' : op, ...r },
       });
       wx.pageScrollTo({ scrollTop: 0 });

@@ -108,20 +108,24 @@ function layout(content, cls = '') {
   app.innerHTML =
     '<header class="top wrap">' +
     brand +
-    (unified ?
-      '<div class="hall-links"><a href="/mini.html#connect">Agent</a><a href="/mini.html#friends">朋友</a><a href="/mini.html#profile">我的</a>' +
-      (route==='quick' ? link('studio','创建玩法','create') : link('create','创建','create')) + '</div>'
+    (unified
+      ? '<div class="hall-links"><a href="/mini.html#connect">Agent</a><a href="/mini.html#friends">朋友</a><a href="/mini.html#profile">我的</a>' +
+        (route === 'quick'
+          ? link('studio', '创建玩法', 'create')
+          : link('create', '创建', 'create')) +
+        '</div>'
       : '<div class="tools">' +
-    search +
-    n +
-    link(
-      route === 'quick' ? 'studio' : 'create',
-      ic('add') + '创建',
-      'create',
-    ) +
-    '<a href="#/mine" class="face" aria-label="我的">' +
-    avatar(me) +
-    '</a></div>') + '</header>' +
+        search +
+        n +
+        link(
+          route === 'quick' ? 'studio' : 'create',
+          ic('add') + '创建',
+          'create',
+        ) +
+        '<a href="#/mine" class="face" aria-label="我的">' +
+        avatar(me) +
+        '</a></div>') +
+    '</header>' +
     (unified ? '<aside id="room-inbox" role="status" hidden></aside>' : '') +
     '<main class="wrap ' +
     cls +
@@ -282,7 +286,15 @@ function person(p, status = p.status) {
     '</strong>' +
     ops +
     '</div>' +
-    (p.duel ? '<p class="match-stats">双人交手 · '+p.duel.wins+' 胜 '+p.duel.losses+' 负 '+p.duel.draws+' 平</p>' : '') +
+    (p.duel
+      ? '<p class="match-stats">双人交手 · ' +
+        p.duel.wins +
+        ' 胜 ' +
+        p.duel.losses +
+        ' 负 ' +
+        p.duel.draws +
+        ' 平</p>'
+      : '') +
     (status === 'friend' ? archiveList(state, p.id) : '')
   );
 }
@@ -356,8 +368,11 @@ function people() {
 }
 function mine() {
   const m = state.me;
+  const solo = state.feed.filter((r) => r.state === 'solo');
+  const duels = state.feed.filter((r) => r.state !== 'solo' && r.played);
   const tabs = [
     ['', '单人挑战'],
+    ...(duels.length ? [['duels', '双人挑战']] : []),
     ['works', '我的创作'],
     ['likes', '收藏'],
   ];
@@ -377,7 +392,7 @@ function mine() {
         (g.published
           ? link('g/' + g.id, '开玩', 'primary mini') +
             symbol('manage:' + g.id, 'menu', '管理')
-          : b('discard:' + g.id,'删除','minor')) +
+          : b('discard:' + g.id, '删除', 'minor')) +
         '</div>',
     )
     .join('');
@@ -389,20 +404,25 @@ function mine() {
       esc(m.name) +
       '</h1><p>好友码 ' +
       m.code +
-      '</p><p>房间对局 ' + state.roomTotal + ' 局 · 单人挑战 ' +
-      state.feed.length +
+      '</p><p>房间对局 ' +
+      state.roomTotal +
+      ' 局 · 单人挑战 ' +
+      solo.length +
       ' 局</p></div>' +
       symbol('profile', 'edit', '编辑资料') +
       '</div>' +
-      (document.querySelector('meta[name=yipai-hall]') ?
-        '<a class="soft full" href="/mini.html#records">查看房间对局与战绩</a>' :
-      b(
-        'agent',
-        ic('star') + '我的 Agent · ' + esc(state.agent?.name || '小拍'),
-        'soft full',
-      )) +
       (document.querySelector('meta[name=yipai-hall]')
-        ? '<a class="minor identity" href="/mini.html#profile">我的一拍 · 登录与房间记录</a>'
+        ? '<a class="soft full" href="/mini.html#records">查看房间对局与战绩</a>'
+        : b(
+            'agent',
+            ic('star') + '我的 Agent · ' + esc(state.agent?.name || '小拍'),
+            'soft full',
+          )) +
+      (document.querySelector('meta[name=yipai-hall]')
+        ? '<a class="minor identity" href="/mini.html#profile">我的一拍 · 登录与房间记录</a>' +
+          (state.canPair && !state.cloud
+            ? b('local-agent', '本机出题与高级连接', 'minor identity')
+            : '')
         : state.cloud
           ? b('identity', '换设备与找回身份', 'minor identity')
           : '') +
@@ -423,8 +443,13 @@ function mine() {
           ? likes.length
             ? cards(likes)
             : empty('玩完点爱心，就能在这里找到它。')
-          : logs(state.feed) ||
-            empty('这里单独记录单人挑战，和朋友开的房间请看房间对局。', link('quick', '选择单人挑战', 'primary'))),
+          : arg === 'duels' && duels.length
+            ? logs(duels)
+            : logs(solo) ||
+              empty(
+                '这里单独记录单人挑战，和朋友开的房间请看房间对局。',
+                link('quick', '选择单人挑战', 'primary'),
+              )),
     'narrow',
   );
 }
@@ -793,7 +818,10 @@ async function share(path, wifi = false, ready) {
   const data = await offerLink(path, wifi, room, () => epoch === serial, ready);
   if (data && epoch === serial) shareData = data;
 }
+let pendingSequel;
 async function navigate() {
+  const sequel = pendingSequel;
+  pendingSequel = null;
   const epoch = ++serial,
     old = route;
   if (!['r', 'g', 'studio', 'create', 'edit'].includes(old))
@@ -840,11 +868,29 @@ async function navigate() {
       if (info.joined) return go('race/' + info.id);
       layout(landing(info, state), 'arena raceView');
     } else if (route === 'archive') {
-      const active=state.arena.live.filter(r=>r.week);
-      layout(title('七天赛与往期排名')+
-        (active.length ? sub('进行中')+active.map(r=>link('race/'+r.id,esc(r.spec.title)+' · 查看排名','entry')).join('') : '')+
-        sub('往期排名')+(archiveList(state) || empty('还没有已结算的七天赛。结算后，排名会保留在这里。',link('', '查看比赛','minor'))),
-        'narrow');
+      const active = state.arena.live.filter((r) => r.week);
+      layout(
+        title('七天赛与往期排名') +
+          (active.length
+            ? sub('进行中') +
+              active
+                .map((r) =>
+                  link(
+                    'race/' + r.id,
+                    esc(r.spec.title) + ' · 查看排名',
+                    'entry',
+                  ),
+                )
+                .join('')
+            : '') +
+          sub('往期排名') +
+          (archiveList(state) ||
+            empty(
+              '还没有已结算的七天赛。结算后，排名会保留在这里。',
+              link('', '查看比赛', 'minor'),
+            )),
+        'narrow',
+      );
     } else if (route === 'reports') {
       layout(reportsPage(state), 'arena raceView');
       if (data.arena.reports.some((x) => !x.seen))
@@ -880,7 +926,10 @@ async function navigate() {
       };
       details = true;
       renderEditor();
-      if (state.job && state.job.state !== 'working') await acceptJob();
+      if (state.job && state.job.state !== 'working')
+        await acceptJob(
+          route === 'create' && !!sequel && sequel === state.job.ticket,
+        );
     } else throw Error('没有这个页面');
   } catch (e) {
     app.innerHTML =
@@ -909,7 +958,10 @@ const renderEditor = () => {
     return;
   }
   if (details || !canCompose)
-    layout(editor(editing, game(editing.base), canCompose), 'narrow studio');
+    layout(
+      editor(editing, game(editing.base), canCompose, state.localWriter),
+      'narrow studio',
+    );
   else {
     const origin = editing.id ? g : game(editing.base),
       remix = !!origin;
@@ -928,7 +980,7 @@ const renderEditor = () => {
         (remix
           ? '比如，换个结局，让输的人赢回来'
           : '比如，猜我周末想去海边还是山里') +
-        '" id="idea"></textarea><div class="row between"><small>由本机 Codex 创作</small>' +
+        '" id="idea"></textarea><div class="row between"><small>使用本机 Codex 额度</small>' +
         b('compose', ic('start') + '生成试玩', 'primary') +
         '</div></div>' +
         '<div class="row between">' +
@@ -977,10 +1029,12 @@ async function checkJob() {
   }
 }
 setInterval(checkJob, 1200);
-async function acceptJob() {
+async function acceptJob(autoplay = true) {
+  const ep = serial;
   const res = state.job;
   if (!res || res.state === 'working') return;
-  await request('received', {});
+  await request('received', { ticket: res.ticket });
+  if (ep !== serial || state.job !== res) return;
   state.job = null;
   if (res.state === 'error') {
     renderEditor();
@@ -989,16 +1043,22 @@ async function acceptJob() {
   }
   const d = state.mine.find((x) => x.id === res.id);
   if (!d) return;
+  // Returning to a different document must never switch its publication target.
+  if (!autoplay || (editing.id && editing.id !== d.id)) {
+    toast('生成完成，已保存到「我的创作」');
+    if (autoplay) renderEditor();
+    return;
+  }
   sessionStorage.removeItem('idea' + location.hash);
   editing = { definition: d.draft, id: d.id, base: d.base };
   route = 'edit';
   arg = d.id;
   history.replaceState(null, '', '#/edit/' + arg);
   details = false;
-  testPlay();
+  testPlay(d.draft);
 }
-function testPlay() {
-  const g = (editing.definition = $('.form') ? read() : editing.definition),
+function testPlay(definition = $('.form') ? read() : editing.definition) {
+  const g = (editing.definition = definition),
     p = randomRound(g);
   current = g;
   preview = true;
@@ -1089,7 +1149,14 @@ async function act(a, x, btn) {
         '，' +
         end.text +
         '。从这个结果直接开场，提出一个出乎意料的全新难题。写四种可玩的新结局和一个新标题。';
-      await request('compose', { idea, base: current.id, source: current });
+      const ep = serial;
+      const next = await request('compose', {
+        idea,
+        base: current.id,
+        source: current,
+      });
+      if (ep !== serial) return;
+      pendingSequel = next.ticket;
       return go('create/' + current.id);
     }
     case 'exitPass':
@@ -1138,9 +1205,11 @@ async function act(a, x, btn) {
       );
       return;
     }
+    case 'local-agent':
+      return agentPage(state);
     case 'agent':
-      if(document.querySelector('meta[name=yipai-hall]')) {
-        location.href='/mini.html#connect';
+      if (document.querySelector('meta[name=yipai-hall]')) {
+        location.href = '/mini.html#connect';
         return;
       }
     case 'setup-agent':
@@ -1361,10 +1430,26 @@ async function act(a, x, btn) {
           b('hide:' + x, '下架并保留草稿', 'soft full'),
       );
     case 'discard': {
-      const entry=state.mine.find(g=>g.id===x);
-      if(!entry || entry.published) return;
-      if(!window.confirm('永久删除草稿「'+entry.draft.title+'」？删除后无法恢复，已经玩过的对局会保留。')) return;
-      await request('delete-draft',{id:x,modified:entry.modified,draft:entry.draft});
+      const entry = state.mine.find((g) => g.id === x);
+      if (!entry || entry.published) return;
+      return panel(
+        '删除草稿？',
+        '<p>「' +
+          esc(entry.draft.title) +
+          '」删除后无法恢复。已经玩过的对局会保留。</p>' +
+          row(
+            b('close', '取消', 'soft') + b('erase:' + x, '删除草稿', 'primary'),
+          ),
+      );
+    }
+    case 'erase': {
+      const entry = state.mine.find((g) => g.id === x);
+      if (!entry || entry.published) return;
+      await request('delete-draft', {
+        id: x,
+        modified: entry.modified,
+        draft: entry.draft,
+      });
       await navigate();
       return toast('已删除草稿');
     }
@@ -1385,22 +1470,25 @@ async function act(a, x, btn) {
         return toast('写一句想法就好');
       }
       const ep = serial;
-      state.job = await request('compose', {
+      const job = await request('compose', {
         idea,
         source: editing.base || editing.id ? editing.definition : null,
         base: editing.base,
         id: editing.id,
-      }).catch((e) => {
-        state.job = null;
-        throw e;
       });
-      if (ep === serial) renderEditor();
+      if (ep === serial) {
+        state.job = job;
+        renderEditor();
+      }
       return;
     }
-    case 'halt':
-      await request('stop', {});
+    case 'halt': {
+      const ep = serial;
+      await request('stop', { ticket: state.job?.ticket });
+      if (ep !== serial) return;
       state.job = null;
       return renderEditor();
+    }
     case 'preview':
       return testPlay();
     case 'previewBack':
@@ -1537,17 +1625,34 @@ if (document.querySelector('meta[name=yipai-hall]')) {
     const target = $('#room-inbox');
     if (target && !document.hidden && navigator.onLine) {
       try {
-        const data = await request('hall',{op:'inbox'});
+        const data = await request('hall', { op: 'inbox' });
         const invite = data.invites[0];
-        if (target.isConnected && (target.dataset.id||'') !== (invite?.id||'')) {
+        if (
+          target.isConnected &&
+          (target.dataset.id || '') !== (invite?.id || '')
+        ) {
           target.dataset.id = invite?.id || '';
           target.hidden = !invite;
-          target.innerHTML = invite ? '<a href="/mini.html#join=' + encodeURIComponent(invite.id)+'">' +
-            esc(invite.owner.name)+' 邀你玩 · '+esc(invite.title)+'　查看邀请 ›</a>' : '';
+          const preserve =
+            !!(editing && ['edit', 'create', 'studio'].includes(route)) ||
+            ['r', 'g', 'race'].includes(route);
+          target.innerHTML = invite
+            ? '<a ' +
+              (preserve ? 'target="_blank" rel="noopener" ' : '') +
+              'href="/mini.html#join=' +
+              encodeURIComponent(invite.id) +
+              '">' +
+              esc(invite.owner.name) +
+              ' 邀你玩 · ' +
+              esc(invite.title) +
+              '　查看邀请 ›</a>'
+            : '';
         }
-      } catch { /* Retry quietly without interrupting the current task. */ }
+      } catch {
+        /* Retry quietly without interrupting the current task. */
+      }
     }
-    setTimeout(updateInbox,3000);
+    setTimeout(updateInbox, 3000);
   };
-  setTimeout(updateInbox,1200);
+  setTimeout(updateInbox, 1200);
 }

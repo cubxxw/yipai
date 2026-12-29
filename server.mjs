@@ -13,8 +13,15 @@ import { agentService, agentCard } from './lib/agents.mjs';
 import { prepareQuestion } from './agent.mjs';
 import { generate } from './agent.mjs';
 import { createServer } from 'node:http';
-import { readFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
-import { dirname, join, extname, resolve } from 'node:path';
+import {
+  accessSync,
+  constants,
+  readFileSync,
+  mkdirSync,
+  existsSync,
+  statSync,
+} from 'node:fs';
+import { delimiter, dirname, join, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { networkInterfaces, homedir } from 'node:os';
@@ -68,6 +75,18 @@ export function platform({
   now = Date.now,
   miniLogin,
 } = {}) {
+  const writerAvailable =
+    composer !== generate ||
+    (process.env.PATH || '').split(delimiter).some((dir) => {
+      if (!dir) return false;
+      try {
+        const exe = join(dir, 'codex');
+        accessSync(exe, constants.X_OK);
+        return statSync(exe).isFile();
+      } catch {
+        return false;
+      }
+    });
   const cloud = publicOrigin ? cloudPolicy(publicOrigin) : null;
   const dist = join(root, 'dist');
   const built = cloud && existsSync(join(dist, 'index.html'));
@@ -304,8 +323,8 @@ export function platform({
       ...ident(user(me.id === r.a ? r.b : r.a)),
       status: r.accepted ? 'friend' : me.id === r.a ? 'sent' : 'pending',
     }));
-    const {peers} = hall.tallies(me.id);
-    for(const e of edges) if (e.status==='friend') e.duel = peers.get(e.id);
+    const { peers } = hall.tallies(me.id);
+    for (const e of edges) if (e.status === 'friend') e.duel = peers.get(e.id);
     const mine = all(
       'SELECT * FROM games WHERE owner=? ORDER BY modified DESC',
       me.id,
@@ -450,11 +469,20 @@ export function platform({
       case 'delete-draft': {
         const old = dbGame(id);
         ok(old?.owner === uid, '只能删除自己的草稿', 403);
-        ok(!old.live && old.modified === b.modified && pack(b.draft)===old.draft,
-          '作品已变更，请刷新后确认', 409);
-        run('DELETE FROM likes WHERE game=?',id);
-        run('DELETE FROM games WHERE id=? AND owner=? AND live IS NULL',id,uid);
-        return {ok:true};
+        ok(
+          !old.live &&
+            old.modified === b.modified &&
+            pack(b.draft) === old.draft,
+          '作品已变更，请刷新后确认',
+          409,
+        );
+        run('DELETE FROM likes WHERE game=?', id);
+        run(
+          'DELETE FROM games WHERE id=? AND owner=? AND live IS NULL',
+          id,
+          uid,
+        );
+        return { ok: true };
       }
       case 'hide': {
         ok(dbGame(id)?.owner === uid, '只能管理自己的作品', 403);
@@ -832,7 +860,8 @@ export function platform({
           return json({
             ...boot(me),
             initial,
-            canCompose: localHost,
+            canCompose: localHost && writerAvailable,
+            localWriter: localHost,
             canPair: !!cloud || localHost,
             cloud: !!cloud,
             job: jobs.get(me.id)?.status,
@@ -923,6 +952,11 @@ export function platform({
         ok(localHost, '只允许在主机使用创作助手。', 403);
         const prev = jobs.get(me.id);
         if (path !== '/api/compose') {
+          if (
+            (b.ticket && b.ticket !== prev?.status.ticket) ||
+            (path === '/api/received' && prev?.status.state === 'working')
+          )
+            return json({ ok: true });
           if (path === '/api/stop') prev?.controller.abort();
           jobs.delete(me.id);
           return json({ ok: true });
@@ -931,7 +965,7 @@ export function platform({
         const { idea, source } = b;
         const job = {
           controller: new AbortController(),
-          status: { state: 'working' },
+          status: { state: 'working', ticket: key() },
         };
         jobs.set(me.id, job);
         composer({ idea, source }, job.controller.signal)
@@ -951,10 +985,10 @@ export function platform({
               { definition, base, id: same ? old.id : null },
               me,
             );
-            job.status = { state: 'ready', id: out.id };
+            job.status = { ...job.status, state: 'ready', id: out.id };
           })
           .catch((e) => {
-            job.status = { state: 'error', message: e.message };
+            job.status = { ...job.status, state: 'error', message: e.message };
           });
         return json(job.status);
       }

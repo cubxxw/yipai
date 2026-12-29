@@ -1405,3 +1405,15 @@ input {
  .shelf-bar .create-link {gap:0}
  .shelf-tools .plus {margin-right:3px}
 }
+
+.rematch-ask {margin:10px auto 0;color:#ffdb76;min-height:44px}
+
+.friend-item { flex-wrap:wrap; }
+.friend-summary { min-height:48px;display:flex;align-items:center;text-align:left;gap:10px;min-width:0;white-space:normal;word-break:break-all; }
+.friend-summary .peer-score {display:flex; flex-wrap:wrap;word-break:keep-all;line-height:1.55;}
+.friend-panel {width:100%;padding:16px;background:#152644;border-radius:16px;}
+.friend-panel .danger {margin-top:8px}
+
+.proposal-options {flex-wrap:wrap;justify-content:center;margin-top:12px}
+.proposal-options .pill[aria-pressed="true"] {background:#ffda62;color:#101b32}
+.elapsed {font-variant-numeric:tabular-nums;min-width:6ch;text-align:center;margin-left:8px}
