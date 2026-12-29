@@ -228,7 +228,9 @@ function discover() {
         : '') +
       (route === 'community'
         ? community ||
-          empty('这里还没有作品', link('studio', '创作', 'primary'))
+          '<div class="community-empty"><img alt="" src="art/meet.webp"><h1>这里还没有作品</h1>' +
+            link('studio', '创作第一个玩法', 'primary') +
+            '</div>'
         : home
           ? community
           : ''),

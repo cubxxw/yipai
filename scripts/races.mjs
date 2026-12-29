@@ -168,6 +168,7 @@ try {
   await act(a, 'race-plan');
   await a.locator('#progressAt').fill('18:25');
   await act(a, 'race-save');
+  await a.getByText('战报时间已保存', { exact: true }).waitFor();
   await a.getByText(/18:25 今日进度/).waitFor();
   await a
     .locator('a[href="#/reports"]')

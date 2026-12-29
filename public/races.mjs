@@ -1015,7 +1015,8 @@ export async function raceAction(
         enabled: $('#' + p.kind + 'On').checked,
         atTime: $('#' + p.kind + 'At').value,
       }));
-      return update('plans', { plans });
+      await update('plans', { plans });
+      return toast('战报时间已保存');
     }
     case 'task':
       return copy(

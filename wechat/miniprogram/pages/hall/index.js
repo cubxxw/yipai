@@ -481,9 +481,9 @@ Page({
           this.visible &&
           id === this.requestId &&
           this.data.screen === screen &&
-          JSON.stringify(invitation) !== JSON.stringify(this.data.invitation)
+          JSON.stringify(invites) !== JSON.stringify(this.data.invites)
         )
-          this.setData({ invitation });
+          this.setData({ invites, invitation, moreInvites: invites.slice(1) });
       } catch {
         /* normal polling retries after reconnect */
       }
@@ -682,6 +682,8 @@ Page({
         !silent
       )
         this.offerRecovery();
+      if (b.op === 'plans' && !silent && !roomGone)
+        this.message('战报时间已保存');
       if (roomGone) this.message('房间已关闭或你已退出');
     } catch (e) {
       if (id !== this.requestId) return;
@@ -1344,7 +1346,14 @@ Page({
     return api
       .call({ op: 'decline', id })
       .then(() => {
-        if (this.data.invitation?.id === id) this.setData({ invitation: null });
+        const invites = (this.data.invites || []).filter(
+          (item) => item.id !== id,
+        );
+        this.setData({
+          invites,
+          invitation: invites[0] || null,
+          moreInvites: invites.slice(1),
+        });
       })
       .catch((err) => this.message(err.message));
   },

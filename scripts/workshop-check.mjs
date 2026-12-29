@@ -51,6 +51,11 @@ async function check(p, name) {
 }
 try {
   const a = await context.newPage();
+  await a.goto(base + '/#/community');
+  const emptyScene = a.locator('.community-empty img');
+  await emptyScene.waitFor();
+  await emptyScene.evaluate((img) => img.decode());
+  await check(a, 'empty-community');
   await a.goto(base + '/mini.html');
   await a.goto(base + '/#/studio');
   await press(a, 'template:clock');

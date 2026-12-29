@@ -19,11 +19,15 @@
     <text class="brand">{{screen==='room'?(room.seq?'第 '+(room.g.roundNumber||room.seq)+' 局':'我的房间'):title}}</text>
     <button wx:if="{{screen==='room'}}" class="navitem" bindtap="nav" data-to="members">{{room.team.length}} 人 · 管理</button>
   </view>
-  <view wx:if="{{loaded&&screen!=='home'&&invitation&&screen!=='preview'&&screen!=='account'}}" class="notice-invite">
-    <view class="grow" role="status">{{invitation.owner.name}} 邀你玩<view class="sub">{{invitation.title}} · {{invitation.count}} 人</view></view>
-    <button class="small" data-id="{{invitation.id}}" bindtap="accept">加入房间</button>
-    <button class="text" data-id="{{invitation.id}}" bindtap="decline">忽略</button>
-  </view>
+  <block wx:if="{{loaded&&screen!=='home'&&invitation&&screen!=='preview'&&screen!=='account'}}">
+    <block wx:for="{{invites}}" wx:key="id">
+      <view wx:if="{{!index||screen==='friends'}}" class="notice-invite">
+        <view class="grow" role="status">{{item.owner.name}} 邀你玩<view class="sub">{{item.title}} · {{item.count}} 人</view></view>
+        <button class="small" data-id="{{item.id}}" bindtap="accept">加入房间</button>
+        <button class="text" data-id="{{item.id}}" bindtap="decline">忽略</button>
+      </view>
+    </block>
+  </block>
   <view class="error" role="alert" wx:if="{{offline}}"><view>网络已断开，恢复后会自动重连</view></view>
   <view class="error" role="alert" wx:elif="{{error}}"><view>{{error}}</view><button wx:if="{{retryable}}" class="gold" bindtap="retry">重试</button><button wx:if="{{screen!=='home'||!loaded}}" bindtap="home">回大厅</button><button wx:if="{{!web}}" data-kind="site" bindtap="copy">复制网页地址</button></view>
   <view wx:if="{{!loaded}}" class="intro"><view class="big">和朋友，一起玩</view><view wx:if="{{!error}}" class="subtitle">正在连接房间…</view></view>
@@ -682,7 +686,7 @@
         <view wx:elif="{{!showLatest}}" class="muted">{{daily.relay.ready?'今天还没结算':'两人参赛后开始生成战报'}}</view>
       </view>
     </view>
-    <view class="heading">站内战报<text class="sub">{{daily.zone}}</text></view>
+    <view class="heading">站内战报<text class="sub">{{daily.zone==='Asia/Shanghai'?'北京时间':daily.zone}}</text></view>
     <view class="list-panel plan-rows">
       <view class="line" wx:for="{{daily.relay.plans}}" wx:key="kind">
         <button class="grow flex plan-toggle" aria-label="{{item.label}}" aria-pressed="{{item.enabled?'true':'false'}}" data-kind="{{item.kind}}" bindtap="togglePlan">
@@ -801,7 +805,7 @@
         <button class="text" bindtap="game" data-game="custom"><view class="icon pen"/>自己出题</button>
       </view>
       <view class="deck {{blend?'flow-deck':''}}">
-        <button wx:for="{{blend&&screen==='home'&&shelf==='all'?allGames:quick}}" wx:key="id" class="game cover-{{item.image}} {{item.wide?'flow-pair':''}}" hover-class="pressed" hover-stay-time="70" bindtap="game" data-game="{{item.id}}" data-version="{{item.version}}">
+        <button wx:for="{{blend&&screen==='home'&&shelf==='all'?allGames:quick}}" wx:key="id" class="game cover-{{item.image}} {{!item.official&&item.version?'remix':''}} {{item.wide?'flow-pair':''}}" hover-class="pressed" hover-stay-time="70" bindtap="game" data-game="{{item.id}}" data-version="{{item.version}}">
           <view class="cover">
             <image src="/art/{{item.image}}.webp" class="thumb" mode="aspectFill" webp="{{true}}"/>
             <view wx:if="{{item.duo}}" class="pair-emblem emblem-{{item.id}}" aria-hidden="true"/>

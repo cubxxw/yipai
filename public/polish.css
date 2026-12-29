@@ -469,8 +469,9 @@ html:has(meta[name=yipai-hall]) {
   --surface: #152440;
   --line: #bbd4ff29;
   --y: #ffda62;
-  background: radial-gradient(ellipse at 50% 0,#122749,#080f23 680px);
-  min-height: 100%;
+  background: #080f23 radial-gradient(ellipse at 50% 0,#122749,#080f23 680px) no-repeat;
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 .hall-links { display:flex; align-items:center; gap:clamp(8px,2.4vw,28px); font-weight:600; }
 .hall-links a {display:inline-flex;align-items:center;justify-content:center;color:#fffaf2;min-height:44px;min-width:44px;white-space:nowrap;}
@@ -570,3 +571,7 @@ body:has(.hall-links) .studio .foot {position:static;border-radius:18px}
 
 #app:has(.studio,.compose) #room-inbox:not([hidden]) {position:static}
 #app:has(.studio,.compose) #room-inbox .room-alert {box-shadow:none;margin-bottom:6px}
+
+.community-empty {max-width: 490px; margin:clamp(32px,9vh,100px) auto 32px; text-align:center}
+.community-empty img {display:block;width:100%;height:clamp(125px,25vh,220px);object-fit:cover;border-radius:22px}
+.community-empty h1 {margin:24px 0 18px;font-size:clamp(22px,3vw,29px)}
