@@ -1726,6 +1726,9 @@ Page({
       () => this.load({ op: 'unpair' }, 'agent'),
     );
   },
+  toggleInvites() {
+    this.setData({ showInvites: !this.data.showInvites });
+  },
   togglePrompt() {
     this.setData({ showPrompt: !this.data.showPrompt });
   },

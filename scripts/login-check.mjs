@@ -102,7 +102,9 @@ try {
   await action(c, 'login');
   await c.getByText('回到房间').waitFor();
   console.log('Login complete. Restarting the temporary Chrome profile.');
-  await c.close();
+  // Navigate away to stop polling. Closing the last page separately can race
+  // Chrome's persistent-context shutdown before Playwright receives the event.
+  await c.goto('about:blank');
   await savedProfile.close();
   console.log('Temporary profile closed.');
   c = await page(390, 844, true);

@@ -381,15 +381,23 @@ function mine() {
   const works = state.mine
     .map(
       (g) =>
-        '<div class="entry"><img src="' +
-        img(g.draft.kind) +
+        '<div class="entry my-work"><img src="' +
+        img(art(g.draft)) +
         '" alt=""><div class="grow"><h3>' +
         esc(g.draft.title) +
         '</h3><p>' +
         (g.published
           ? '已发布 v' + g.version + (g.changes ? ' · 有新草稿' : '')
-          : '草稿') +
-        '</p></div>' +
+          : g.version
+            ? '已下架 · v' + g.version
+            : '私人草稿') +
+        '</p>' +
+        (g.published && g.changes
+          ? '<p class="live-title">在线　' +
+            esc(game(g.id)?.title || '') +
+            '</p>'
+          : '') +
+        '</div>' +
         link('edit/' + g.id, '编辑', 'minor') +
         (g.published
           ? link('g/' + g.id, '开玩', 'primary mini') +
@@ -399,6 +407,30 @@ function mine() {
     )
     .join('');
   const likes = games().filter((g) => state.likes.includes(g.id));
+  if (arg === 'works' && document.querySelector('meta[name=yipai-hall]')) {
+    const published = state.mine.filter((g) => g.published).length;
+    return layout(
+      '<div class="row between"><h1>我的创作</h1>' +
+        link('studio', ic('add') + '新玩法', 'soft') +
+        '</div>' +
+        (works
+          ? '<p class="work-totals">已发布 ' +
+            published +
+            '　·　未发布 ' +
+            (state.mine.length - published) +
+            '</p>' +
+            works
+          : empty(
+              '还没有作品。选个喜欢的玩法，改个规则试试。',
+              link('studio', '选择模板', 'primary'),
+            )) +
+        '<div class="work-links">' +
+        link('community', '看看大家的玩法 ›', 'minor') +
+        link('mine', '单人记录与收藏 ›', 'minor') +
+        '</div>',
+      'narrow workshop',
+    );
+  }
   layout(
     '<div class="profile">' +
       avatar(m) +
@@ -820,6 +852,9 @@ async function share(path, wifi = false, ready) {
   const data = await offerLink(path, wifi, room, () => epoch === serial, ready);
   if (data && epoch === serial) shareData = data;
 }
+// Keep unfinished fields, including temporarily invalid numbers, while
+// comparing templates in this editor. Never persist them to another account.
+const templateEdits = new Map();
 let pendingSequel;
 async function navigate() {
   const sequel = pendingSequel;
@@ -910,6 +945,7 @@ async function navigate() {
       people();
       panel('加朋友', person(p, byId(p.id)?.status));
     } else if (route === 'studio' || route === 'create' || route === 'edit') {
+      templateEdits.clear();
       const existing =
         route === 'edit' ? state.mine.find((g) => g.id === arg) : null;
       if (route === 'edit' && !existing) throw Error('找不到你的草稿');
@@ -923,6 +959,7 @@ async function navigate() {
         definition: def,
         base: existing ? existing.base : arg ? source.id : null,
         id: existing?.id,
+        expectedModified: existing?.modified,
       };
       details = true;
       renderEditor();
@@ -1050,7 +1087,12 @@ async function acceptJob(autoplay = true) {
     return;
   }
   sessionStorage.removeItem('idea' + location.hash);
-  editing = { definition: d.draft, id: d.id, base: d.base };
+  editing = {
+    definition: d.draft,
+    id: d.id,
+    base: d.base,
+    expectedModified: d.modified,
+  };
   route = 'edit';
   arg = d.id;
   history.replaceState(null, '', '#/edit/' + arg);
@@ -1423,12 +1465,23 @@ async function act(a, x, btn) {
             ? '已成为朋友'
             : '好友申请已更新',
       );
-    case 'manage':
+    case 'manage': {
+      const g = game(x);
+      if (!g || g.owner !== state.me.id) return;
       return panel(
         '管理玩法',
-        b('share:g/' + x, '分享玩法', 'primary full') +
+        '<p class="published-title">' +
+          esc(g.title) +
+          ' · v' +
+          g.version +
+          '</p>' +
+          '<p>单人及好友挑战共 ' +
+          (state.hot[x] || 0) +
+          ' 局，不含房间对局。</p>' +
+          b('share:g/' + x, '分享玩法', 'primary full') +
           b('hide:' + x, '下架并保留草稿', 'soft full'),
       );
+    }
     case 'discard': {
       const entry = state.mine.find((g) => g.id === x);
       if (!entry || entry.published) return;
@@ -1454,7 +1507,10 @@ async function act(a, x, btn) {
       return toast('已删除草稿');
     }
     case 'hide':
-      await request('hide', { id: x });
+      await request('hide', {
+        id: x,
+        expectedModified: state.mine.find((g) => g.id === x)?.modified,
+      });
       return navigate();
     case 'manual':
       details = true;
@@ -1475,6 +1531,7 @@ async function act(a, x, btn) {
         source: editing.base || editing.id ? editing.definition : null,
         base: editing.base,
         id: editing.id,
+        expectedModified: editing.expectedModified,
       });
       if (ep === serial) {
         state.job = job;
@@ -1495,11 +1552,32 @@ async function act(a, x, btn) {
       return renderEditor();
     case 'template': {
       const g = base(x);
-      editing = {
+      const form = $('.studio .form');
+      if (!form || editing.id || g.kind === editing.definition.kind) return;
+      const fields = [...form.querySelectorAll('input,select,textarea')];
+      templateEdits.set(editing.definition.kind, {
+        editing,
+        fields: fields.map((el) => [el.id, el.value, el.dataset.suggestion]),
+      });
+      const saved = templateEdits.get(g.kind);
+      editing = saved?.editing || {
         definition: { ...structuredClone(g), title: '我的' + g.title },
         base: x,
       };
-      return renderEditor();
+      renderEditor();
+      if (saved)
+        for (const [id, value, suggestion] of saved.fields) {
+          const el = document.getElementById(id);
+          if (!el) continue;
+          el.value = value;
+          if (id === 'theme' || id === 'title')
+            el.dispatchEvent(
+              new Event(id === 'theme' ? 'change' : 'input', { bubbles: true }),
+            );
+          if (suggestion) el.dataset.suggestion = suggestion;
+        }
+      $('.templates .selected')?.focus({ preventScroll: true });
+      return;
     }
     case 'import':
       return aiPanel($('.form') ? read() : editing.definition);
@@ -1515,18 +1593,32 @@ async function act(a, x, btn) {
       close();
       return renderEditor();
     }
+    case 'save-copy':
     case 'save':
     case 'publish': {
-      const out = await request('save', {
-        ...editing,
-        definition: preview || !$('.form') ? editing.definition : read(),
-        publish: a === 'publish',
-      });
-      if (a === 'publish') {
-        go('community');
-      } else {
-        go('mine/works');
+      const ep = serial;
+      const definition = preview || !$('.form') ? editing.definition : read();
+      try {
+        await request('save', {
+          ...(a === 'save-copy' ? {} : editing),
+          definition,
+          publish: a === 'publish',
+        });
+      } catch (error) {
+        if (ep !== serial) return;
+        if (error.status !== 409 || !editing.id) throw error;
+        return panel(
+          '这份作品已有修改',
+          '<p>原作品保留了最新内容。这次的修改可以另存为一份私人草稿。</p>' +
+            row(
+              b('close', '继续编辑', 'soft') +
+                b('save-copy', '另存草稿', 'primary'),
+            ),
+        );
       }
+      if (ep !== serial) return;
+      close();
+      go(a === 'publish' ? 'community' : 'mine/works');
       return;
     }
   }

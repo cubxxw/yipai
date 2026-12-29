@@ -131,7 +131,7 @@ export async function request(path, data, headers) {
   const out = await r.json();
   if (path === 'boot' && r.ok) player = out.me.id;
   if (path === 'recover' && r.ok) player = null;
-  if (!r.ok) throw Error(out.error || '没能连接一拍。');
+  if (!r.ok) throw Object.assign(Error(out.error || '没能连接一拍。'), {status:r.status});
   return out;
 }
 export async function copy(s) {

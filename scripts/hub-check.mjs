@@ -291,8 +291,20 @@ try {
   await p.waitForSelector('.studio .form');
   await p.locator('[data-a="template:clock"]').click();
   await p.locator('#title').fill('暖风两秒');
+  await p.fill('#seconds', '2.5');
+  await p.locator('[data-a="template:number"]').click();
+  await p.locator('[data-a="template:clock"]').click();
+  assert.equal(await p.locator('#title').inputValue(), '暖风两秒');
+  assert.equal(await p.locator('#seconds').inputValue(), '2.5');
+  assert.match(await p.inputValue('#desc'), /2\.5 秒/);
+  if (shots)
+    await p.screenshot({
+      path: join(shots, 'extra-editor.png'),
+      fullPage: true,
+    });
   await p.locator('[data-a="save"]').click();
   await p.locator('[data-a^="discard:"]').waitFor();
+  if (shots) await p.screenshot({ path: join(shots, 'extra-workshop.png') });
   await p.locator('[data-a^="discard:"]').click();
   await p.locator('dialog [data-a^="erase:"]').click();
   await p.locator('[data-a^="discard:"]').waitFor({ state: 'detached' });

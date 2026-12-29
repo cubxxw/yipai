@@ -632,6 +632,14 @@
       <button class="line" bindtap="social">好友与对局概况<text class="gold">{{social?'关闭授权':'打开授权'}}</text></button>
       <view class="sub" wx:if="{{!social}}">允许读取好友、房间概况、各玩法局数与作品，推荐玩法并拟邀请。默认每次由你确认。</view>
       <block wx:else>
+        <block wx:if="{{sentInvites.length}}">
+          <button class="line sent-toggle" bindtap="toggleInvites" aria-expanded="{{showInvites?'true':'false'}}">最近发出的邀请<text class="gold">{{showInvites?'收起':'查看'}}</text></button>
+          <block wx:if="{{showInvites}}">
+            <button class="line sent-invite" wx:for="{{sentInvites}}" wx:key="id" data-id="{{item.id}}" bindtap="room">
+              <view class="grow">{{item.recipients}}<view class="sub">{{item.title}} · {{item.progress}}</view></view><view class="chevron"/>
+            </button>
+          </block>
+        </block>
         <view class="heading agent-friends">允许直接邀请<text wx:if="{{playFriends.length}}" class="gold">{{directCount}} / {{playFriends.length}}</text></view>
         <view class="muted">仅已允许的好友可直接收到邀请。其他邀请都要你确认。</view>
         <view class="line" wx:for="{{playFriends}}" wx:key="id">

@@ -10,6 +10,7 @@
     "start": "node server.mjs",
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
+    "check:workshop": "node scripts/workshop-check.mjs",
     "check:hub": "node scripts/hub-check.mjs",
     "check:browser": "node scripts/browser.mjs && node scripts/duels.mjs && node scripts/races.mjs && node scripts/agent-routine.mjs && node scripts/weeks.mjs",
     "mini:prepare": "node scripts/mini-prepare.mjs",

@@ -152,6 +152,13 @@ try {
   assert.equal(receipt.state, 'sent');
   assert.deepEqual(receipt, await a.call('invite', req));
   assert.equal((await b.hall({ op: 'home' })).invites.length, 1);
+  await a.p.locator('.sent-toggle').click();
+  await a.p
+    .locator('.sent-invite')
+    .filter({ hasText: '未加入' })
+    .first()
+    .waitFor();
+  await snap(a.p, '06-receipts');
   await click(a.p, '撤销代邀');
   await a.p.getByText('允许代邀', { exact: true }).waitFor();
   const final = await a.call('invite', {

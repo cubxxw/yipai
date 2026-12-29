@@ -435,6 +435,13 @@ export function platform({
       case 'save': {
         const old = id ? dbGame(id) : null;
         ok(!id || old?.owner === uid, '只能编辑自己的作品', 403);
+        ok(
+          !old ||
+            b.expectedModified === undefined ||
+            b.expectedModified === old.modified,
+          '这份作品已有修改，请保留副本或重新打开',
+          409,
+        );
         const draft = pack(validate(b.definition));
         const base = old ? old.base : b.base ? game(String(b.base)).id : null;
         if (!old && base)
@@ -450,7 +457,7 @@ export function platform({
             draft,
             b.publish ? draft : old.live,
             version,
-            n,
+            Math.max(n, old.modified + 1),
             gid,
           );
         else
@@ -485,8 +492,19 @@ export function platform({
         return { ok: true };
       }
       case 'hide': {
-        ok(dbGame(id)?.owner === uid, '只能管理自己的作品', 403);
-        run('UPDATE games SET live=NULL WHERE id=?', id);
+        const current = dbGame(id);
+        ok(current?.owner === uid, '只能管理自己的作品', 403);
+        ok(
+          b.expectedModified === undefined ||
+            b.expectedModified === current.modified,
+          '作品已变更，请重新核对后下架',
+          409,
+        );
+        run(
+          'UPDATE games SET live=NULL,modified=? WHERE id=?',
+          Math.max(n, current.modified + 1),
+          id,
+        );
         return { ok: true };
       }
       case 'seek':
@@ -963,6 +981,9 @@ export function platform({
         }
         if (prev?.status.state === 'working') return json(prev.status);
         const { idea, source } = b;
+        const editing = b.id && dbGame(b.id);
+        // A late composition must not overwrite a newer edit on another device.
+        const expected = b.expectedModified ?? editing?.modified;
         const job = {
           controller: new AbortController(),
           status: { state: 'working', ticket: key() },
@@ -973,7 +994,9 @@ export function platform({
             if (job.controller.signal.aborted) return;
             const old = b.id && dbGame(b.id);
             const same =
-              old?.owner === me.id && parse(old.draft).kind === definition.kind;
+              old?.owner === me.id &&
+              old.modified === expected &&
+              parse(old.draft).kind === definition.kind;
             const base =
               b.base &&
               (dbGame(b.base)?.live || catalog.some((g) => g.id === b.base)) &&

@@ -506,3 +506,46 @@ body:has(.hall-links) .writer-note {font-size:14px;margin-top:10px;color:#bfcee7
   body:has(.hall-links) .studio.narrow {max-width:860px;width:88%}
   body:has(.hall-links) .templates {grid-template-columns:repeat(8,minmax(0,1fr))}
 }
+
+/* Keep editing, testing and managing a game in the same visual language as the hall. */
+body:has(.hall-links) {--bg:#080f23;--surface:#172744;--muted:#b9c8df;--line:#a5bfeb32;--y:#ffda62}
+body:has(.hall-links) .studio .form :is(input,select,textarea), body:has(.hall-links) #panel :is(input,textarea) {background:#172744;border:1px solid #476184;border-radius:13px;min-height:48px}
+body:has(.hall-links) .studio .templates {gap:11px; margin:20px 0 24px}
+body:has(.hall-links) .studio .templates button {background:transparent;border-radius:11px;line-height:1.5}
+body:has(.hall-links) .studio .templates img {border-radius:11px}
+body:has(.hall-links) .studio .foot {z-index:3; --editor-gutter:min(4vw,16px); margin-inline:calc(-1 * var(--editor-gutter)); padding:16px var(--editor-gutter) max(18px, env(safe-area-inset-bottom)); background:#09142be8;backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+body:has(.hall-links) .studio .foot .minor {color:#dde8ff}
+body:has(.hall-links) .studio .foot .soft {background:#1c3358;border-radius:14px}
+body:has(.hall-links) .studio .form>p {line-height:1.6;margin-bottom:14px}
+.workshop .work-totals {margin:14px 0 10px;color:var(--muted)}
+.workshop .my-work {padding:18px 0;gap:12px}
+.workshop .my-work .grow {min-width:0;overflow-wrap:anywhere}
+.workshop .my-work h3 {font-size:17px}
+.workshop .my-work p {line-height:1.5;color:var(--muted);margin-top:3px}
+.workshop .my-work :is(a,button), .work-links a {display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;white-space:nowrap}
+.work-links {display:flex;justify-content:space-between;flex-wrap:wrap;margin-top:24px}
+.published-title {overflow-wrap:anywhere}
+@media(max-width:520px) {
+ .workshop .my-work {display:grid;grid-template-columns:60px 1fr auto auto;gap:6px 10px;align-items:center}
+ .workshop .my-work img:not(.avatar) {width:60px;height:60px;border-radius:14px}
+ .workshop .my-work .grow {grid-column:2/-1}
+ .workshop .my-work .minor:first-of-type {grid-column:2;justify-self:start}
+ .workshop .my-work button.minor:last-child {grid-column:4}
+ .work-links {font-size:14px}
+ body:has(.hall-links) .studio .templates {gap:7px}
+}
+@media(min-width:760px) {
+ body:has(.hall-links) .studio .foot {border-radius:20px 20px 0 0}
+}
+
+.workshop .my-work .minor, .workshop .work-links .minor {font-size:15px;color:#cfdef6}
+.workshop .my-work [data-a^="discard:"] {color:#ffb9b9}
+.workshop .my-work .iconBtn {background:#172744}
+@media(max-width:360px){.workshop .work-links .minor {font-size:14px}}
+
+body:has(.hall-links) .studio :is(input,textarea,select) {scroll-margin-bottom:104px}
+body:has(.hall-links) dialog {background:#101e38;color:#fff;border:1px solid #a3c7ff42}
+body:has(.hall-links) dialog .soft {background:#233b62}
+body:has(.hall-links) dialog .row:has([data-a=save-copy]) {justify-content:flex-end}
+body:has(.hall-links) .workshop .entry:hover {background:transparent}
+body:has(.hall-links) .workshop .entry .minor:hover {color:var(--y)}

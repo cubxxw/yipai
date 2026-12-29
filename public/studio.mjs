@@ -166,7 +166,7 @@ export function editor({ definition: g, id }, source, canCompose, localWriter) {
       : b('import', ic('star') + '导入', 'minor')) +
     '</div>' +
     (localWriter && !canCompose
-      ? '<p class="writer-note">未检测到本机 Codex，可用模板或导入玩法。</p>'
+      ? '<p class="writer-note">选择模板改规则，或导入助手写好的玩法。</p>'
       : '') +
     (!id
       ? '<div class="templates">' +
@@ -199,15 +199,54 @@ export function editor({ definition: g, id }, source, canCompose, localWriter) {
     field('玩法名称', text('title', g.title, 16)) +
     settings(g) +
     field('给朋友的玩法介绍', text('desc', g.desc, 38)) +
-    '<p>发布后，这台服务器上的所有玩家都能玩和改编。</p></div><div class="foot">' +
+    '<p>草稿仅自己可见。发布后，所有玩家都能玩和改编。</p></div><div class="foot">' +
     b('save', '存草稿', 'minor') +
     b('preview', ic('eye') + '试玩', 'soft') +
     b('publish', '发布玩法') +
     '</div>'
   );
 }
+// Keep template hints in sync with the rules until the author writes their own.
+function describeRule(e) {
+  if (!e.target.closest('.studio .form')) return;
+  const key = e.target.id;
+  if (!['seconds', 'rule', 'metric'].includes(key)) return;
+  const title = $('#title'),
+    desc = $('#desc');
+  const v = e.target.value;
+  const original = catalog.find((g) => g.kind === draft.kind);
+  if (!original) return;
+  const update = (field, value) => {
+    if (!value) return;
+    const defaults =
+      field === title
+        ? [original.title, '我的' + original.title, original.title + ' · 改编']
+        : [original.desc];
+    if (
+      !defaults.includes(field.value) &&
+      field.value !== field.dataset.suggestion
+    )
+      return;
+    field.value = value;
+    field.dataset.suggestion = value;
+    if (field === title) $('.poster h2').textContent = value;
+  };
+  if (key === 'seconds' && e.target.validity.valid && v && Number(v) >= 1) {
+    update(title, '停在 ' + Number(v) + ' 秒');
+    update(desc, '心里数 ' + Number(v) + ' 秒，最接近的人赢。');
+  }
+  if (key === 'rule') update(desc, rules[v] + '。');
+  if (key === 'metric' && metrics[v]) {
+    update(title, '昨天比' + metrics[v].name);
+    update(desc, '填写昨天的' + metrics[v].name + '，比比谁更多。');
+  }
+}
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'title') $('.poster h2').textContent = e.target.value;
+  if (e.target.id === 'title' && $('.poster h2'))
+    $('.poster h2').textContent = e.target.value;
+  if (['title', 'desc'].includes(e.target.id))
+    delete e.target.dataset.suggestion;
+  describeRule(e);
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'theme' && +e.target.value >= 0) {
@@ -277,7 +316,7 @@ export function aiPanel(g) {
     JSON.stringify(g);
   panel(
     '让 AI 帮你改编',
-    '<p>把模板复制给 Muse 或其他助手，把它给你的 JSON 粘贴回来，试玩后再发布。</p>' +
+    '<p>把模板发给你的 Agent，再粘贴它返回的 JSON。载入后可以继续修改或试玩。</p>' +
       b('prompt', ic('copy') + '复制创作提示', 'soft full') +
       '<textarea id="definition" rows="6" placeholder="粘贴助手给你的玩法"></textarea>' +
       b('apply', '载入编辑器', 'primary full'),

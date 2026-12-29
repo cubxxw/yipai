@@ -138,8 +138,23 @@ test('authoring, immutable snapshot, retry, hide, restart', async () => {
     r = await b.play({ ...v1, ...g }, { pick: 7 }, key);
   assert.equal((await b.play({ ...v1, ...g }, { pick: 7 }, key)).id, r.id);
   const inv = await b.invite(r.id);
-  await a.request('save', { id, definition: base('number'), publish: true });
-  await a.request('hide', { id });
+  const firstEdit = {
+    id,
+    definition: base('number'),
+    publish: true,
+    expectedModified: published.modified,
+  };
+  await a.request('save', firstEdit);
+  await a.request('save', { ...firstEdit, definition: v1 }, 409);
+  await a.request('hide', { id, expectedModified: published.modified }, 409);
+  const latest = (await a.boot()).mine.find((x) => x.id === id);
+  assert.equal(latest.version, 2);
+  await a.request('hide', { id, expectedModified: latest.modified });
+  await a.request(
+    'save',
+    { ...firstEdit, expectedModified: latest.modified },
+    409,
+  );
   const hidden = (await a.boot()).mine.find((x) => x.id === id);
   await b.request('delete-draft', hidden, 403);
   await a.request('delete-draft', published, 409);
