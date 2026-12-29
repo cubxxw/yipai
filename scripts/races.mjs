@@ -162,6 +162,14 @@ try {
   await a.locator('a[href="#/reports"]').first().click();
   await a.getByText(/已更正/).waitFor();
   await snap(a, 'reports');
+  await a.locator('main a[href="/mini.html#profile"]').waitFor();
+  assert(!(await a.locator('main').innerText()).includes('Asia/Shanghai'));
+  await a.locator('main a[href^="#/race/"]').first().click();
+  await a
+    .locator('a[href="#/reports"]')
+    .filter({ hasText: '我的战报' })
+    .click();
+  await a.getByText(/已更正/).waitFor();
   await raceHome(a);
   await a.locator('.activeRace').waitFor();
   await snap(a, 'active');

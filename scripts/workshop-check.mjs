@@ -226,6 +226,7 @@ try {
   await a.setViewportSize({ width: 390, height: 844 });
   await a.goto(base + '/mini.html#records');
   await a.getByText(/按玩法看胜负/).click();
+  await a.getByText('同一玩法的不同版本分别统计。').waitFor();
   assert.equal(await a.locator('.variant-score').count(), 2);
   await a
     .locator('.round-log .line')

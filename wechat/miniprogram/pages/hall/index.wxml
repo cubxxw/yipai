@@ -424,8 +424,9 @@
     <view wx:if="{{records.duel.played}}" class="duel-tally">
       <view class="line"><view class="grow">{{records.duel.wins}} 胜　{{records.duel.losses}} 负　{{records.duel.draws}} 平</view><text class="gold">胜率 {{records.duel.percent}}%</text></view>
       <view class="sub">双人计时和选数 · 胜局占全部 {{records.duel.played}} 局的比例</view>
-      <button class="text gold" bindtap="toggleStats" aria-expanded="{{showStats?'true':'false'}}">{{showStats?'收起':'按玩法看胜负'}} · {{records.details.length}}</button>
+      <button class="text gold" bindtap="toggleStats" aria-expanded="{{showStats?'true':'false'}}">{{showStats?'收起明细':'按玩法看胜负'}}</button>
       <block wx:if="{{showStats}}">
+        <view class="sub" wx:if="{{records.hasRevisions}}">同一玩法的不同版本分别统计。</view>
         <view class="line variant-score" wx:for="{{records.details}}" wx:key="key">
           <view class="grow">{{item.title}} · {{item.edition}}<view class="sub">{{item.wins}} 胜　{{item.losses}} 负　{{item.draws}} 平</view></view><text class="gold">{{item.percent}}%</text>
         </view>

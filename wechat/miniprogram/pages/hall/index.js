@@ -96,6 +96,9 @@ function recordView(records) {
   return {
     ...records,
     tabs,
+    hasRevisions: records.details.some((row) =>
+      row.edition?.startsWith('改编版'),
+    ),
     entries: records.entries.map((r) => ({
       ...r,
       key: r.id + '-' + r.seq,

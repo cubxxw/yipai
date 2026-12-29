@@ -89,6 +89,12 @@ function layout(content, cls = '') {
   if (route === 'quick') cls = 'home';
   const me = state.me;
   const unified = !!document.querySelector('meta[name=yipai-hall]');
+  const parentLink =
+    unified && route === 'archive'
+      ? '<a class="minor" href="/mini.html#records">‹ 对局记录</a>'
+      : unified && route === 'reports'
+        ? '<a class="minor" href="/mini.html#profile">‹ 我的</a>'
+        : '';
   const brand = unified
     ? '<a class="logo" href="/mini.html"><img src="art/logo.svg" alt="">一拍</a>'
     : link('', '<img src="art/logo.svg" alt="">一拍', 'logo');
@@ -129,6 +135,7 @@ function layout(content, cls = '') {
     '<main class="wrap ' +
     cls +
     '">' +
+    parentLink +
     content +
     '</main>';
 }
@@ -841,7 +848,7 @@ async function cloudInvite(params) {
     arg = race.id;
     window.scrollTo(0, 0);
   }
-  layout(racePage(state, race), 'arena raceView');
+  layout(racePage(state, race, returnTo), 'arena raceView');
   return share('entry/' + race.access, false, ready);
 }
 async function share(path, wifi = false, ready) {
@@ -896,7 +903,7 @@ async function navigate() {
         data.initial || (await request('race/' + encodeURIComponent(arg)));
       if (epoch !== serial) return;
       race = loaded;
-      layout(racePage(state, race), 'arena raceView');
+      layout(racePage(state, race, returnTo), 'arena raceView');
     } else if (route === 'entry') {
       const info =
         data.initial || (await request('entry/' + encodeURIComponent(arg)));
@@ -1488,7 +1495,10 @@ async function act(a, x, btn) {
           '</p>' +
           '<p>单人及好友挑战共 ' +
           (state.hot[x] || 0) +
-          ' 局，不含房间对局。</p>' +
+          ' 局。</p>' +
+          (document.querySelector('meta[name=yipai-hall]')
+            ? '<a href="/mini.html#records" class="minor">房间对局单独统计 · 查看记录 ›</a>'
+            : '<p>房间对局单独统计。</p>') +
           b('share:g/' + x, '分享玩法', 'primary full') +
           b('hide:' + x, '下架并保留草稿', 'soft full'),
       );
@@ -1757,7 +1767,7 @@ setInterval(async () => {
       ) {
         state = data;
         race = next;
-        layout(racePage(state, race), 'arena raceView');
+        layout(racePage(state, race, returnTo), 'arena raceView');
       }
     } else if (
       ['friends', '', 'quick', 'community', 'mine', 'reports'].includes(route)

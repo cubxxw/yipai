@@ -196,6 +196,14 @@ try {
   const clean = (await a.boot()).arena.live[0];
   assert.equal(clean.count, 1);
   assert.notEqual(clean.id, id);
+  await p.goto(origin + '/#/archive');
+  await p.locator('main a[href="/mini.html#records"]').waitFor();
+  await p.locator('.previousWeeks summary').click();
+  await p.locator('.previousWeeks a').first().click();
+  await p.locator('a[href="#/archive"]').click();
+  await p.locator('.previousWeeks summary').waitFor();
+  await p.locator('main a[href="/mini.html#records"]').click();
+  await p.locator('[data-path="weeks"]').waitFor();
   assert.deepEqual(errors, []);
   console.log(
     'PASS first connection + inline pairing, two live agents, 7 days, overtake, note, private rematch, clean challenge.',
