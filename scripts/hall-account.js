@@ -33,7 +33,7 @@ const accountPage = {
   },
   restoreHere() {
     this.open('account');
-    this.returnAfterLogin = '';
+    this.returnAfterLogin = this.pinHint ? '#connect&resume' : '';
     this.setData({ accountState: { mode: 'restore' }, loginError: '' });
   },
   loginHere() {
@@ -43,11 +43,13 @@ const accountPage = {
     if (this.data.busy) return;
     // Return to a public preview after switching players. No code is copied
     // from the sign-in form or stored outside the current page.
-    this.returnAfterLogin = ['preview', 'contact', 'agent'].includes(
-      this.data.screen,
-    )
+    this.returnAfterLogin = ['preview', 'contact'].includes(this.data.screen)
       ? location.hash
-      : '';
+      : this.pinHint
+        ? '#connect&resume'
+        : this.data.screen === 'agent'
+          ? '#connect'
+          : '';
     this.open('account');
     this.setData({ accountState: null, loginError: '' });
     return this.deviceAction(op);

@@ -70,6 +70,7 @@ function invite() {
     invite: h.get('invite'),
     room: h.get('room'),
     connect: h.has('connect'),
+    resume: h.has('resume'),
     login: h.has('login'),
     page: ['profile', 'register', 'create', 'records'].find((k) => h.has(k)),
   };
@@ -351,7 +352,7 @@ window.addEventListener('hashchange', () => {
   else if (q.join) appPage.load({ op: 'preview', id: q.join });
   else if (q.invite) appPage.load({ op: 'preview', code: q.invite });
   else if (q.room) appPage.load({ op: 'room', id: q.room });
-  else if (q.connect) appPage.openConnect(q.pin);
+  else if (q.connect) appPage.openConnect(q.pin, q.resume);
   else if (q.page) appPage.enterHub(q.page);
   else if (q.login && appPage.data.accountEnabled) appPage.account();
   else appPage.home();

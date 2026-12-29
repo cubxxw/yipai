@@ -9,6 +9,8 @@ description: 为用户和朋友推荐游戏、探索新玩法、拟定或代发�
 
 用户需要操作入口时，单独给 `yipai_discover` 传 `destination`。注册用 `register`，登录或换设备用 `login`，加好友用 `friends`，约人用 `invite`，进大厅用 `games`，创作或管理作品用 `create`，战绩用 `records`，个人资料用 `profile`，连接管理用 `connect`。单独一行发出返回的 `open`，请本人用常用浏览器操作。不要索取登录码或找回码。连接码只用于配对，不能登录。仅在本次返回 `records` 统计时，才报告可见已揭晓局数和分玩法计数。
 
+用户请你创作新玩法时，使用已配对客户端的 `yipai_templates` 选模板，按要求用 `yipai_draft` 保存私有草稿。把返回的 `open` 编辑链接单独发给本人，让本人试玩后决定是否发布。
+
 个人配对可用[一拍 MCP 客户端](https://yipai.roamorrow.com/yipai-mcp.tgz)。在本人许可的可信设备上解压，使用 Node.js 22.18 或更高版本。在解压后的 yipai-mcp 目录运行 `npm ci --omit=dev --ignore-scripts`。在支持 stdio 的宿主中以 `node` 为命令，参数为该目录下 `mcp.mjs` 的绝对路径，环境变量 `YIPAI_URL` 设为 `https://yipai.roamorrow.com`。自托管时改为对应根地址。旧版没有 `yipai_discover` 时，更新客户端并重启连接，沿用原来的凭据目录。可在客户端目录运行 `YIPAI_URL=https://yipai.roamorrow.com node mcp.mjs connect` 检查配对。
 
 在本人私聊中把返回的 `open` 完整链接单独放一行，不用 Markdown 包裹，保留井号后的部分。不可群发、截屏或让别人代点。浏览器会带入临时码，核对玩家后由本人确认。打不开或丢失片段时才用临时码手动输入。发起或加入时也能同时填码。调用 `yipai_arena` 核实。不要在聊天里索要密钥。没有获准跟踪的比赛时，请用户到该场「定时战报」授权。只有头像和昵称无法辨认玩家身份。

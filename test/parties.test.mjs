@@ -9,7 +9,9 @@ import presentation from '../wechat/miniprogram/utils/round.js';
 
 test('rooms survive game changes, hold sealed choices and share the existing friend, Agent and league records', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'party-'));
-  const launch = () => platform({ port: 54866, dir, localOnly: true });
+  let now = Date.now();
+  const launch = () =>
+    platform({ port: 54866, dir, localOnly: true, now: () => now });
   let server = launch();
   try {
     const url = await server.start();
@@ -134,6 +136,13 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     assert.equal(end.sealed, true);
     assert.equal((await d({ op: 'preview', code })).preview.waitNext, true);
     assert.equal(end.rows[0].note, '猜中了');
+    const revealed = (await a(records)).records.entries[0];
+    assert.equal(revealed.seq, 2);
+    assert.equal(revealed.finished, now);
+    now += 60000;
+    await d({ op: 'enter', code });
+    await d({ op: 'leave', id });
+    assert.deepEqual((await a(records)).records.entries[0], revealed);
     await a({ ...next, game: 'number', seq: 2, stamp: randomUUID() });
     await a({ ...first, seq: 3, value: 5 });
     const before = await d({ op: 'preview', code });

@@ -215,7 +215,7 @@ Page({
               ? { op: 'room', id: q.room }
               : { op: 'home' };
     if (q?.connect && this.initial.op === 'home')
-      return this.openConnect(q.pin);
+      return this.openConnect(q.pin, q.resume);
     this.load(this.initial, q?.friends ? 'friends' : undefined).then(() => {
       if (q?.login && this.data.accountEnabled && this.data.loaded)
         this.account();
@@ -257,9 +257,12 @@ Page({
     this.open('suggestion');
     if (api.web) api.address(null, null, 'suggestion', game);
   },
-  async openConnect(pin) {
+  async openConnect(pin, resume = false) {
     this.pinHint = '';
     await this.load({ op: 'home' }, 'agent');
+    if (resume && !pin && this.data.screen === 'agent' && !this.data.agent) {
+      this.enterCode();
+    }
     if (
       pin &&
       this.data.screen === 'agent' &&
@@ -323,6 +326,7 @@ Page({
         'race',
         'alerts',
         'profile',
+        'records',
         'agent',
       ].includes(screen)
     ) {
@@ -337,8 +341,8 @@ Page({
     if (screen === 'records')
       return {
         op: 'records',
-        filter: this.data.records.filter,
-        offset: this.data.records.offset,
+        filter: this.data.records?.filter || '',
+        offset: this.data.records?.offset || 0,
       };
     if (screen === 'preview') return this.pendingInvite;
     if (screen === 'contact')
@@ -452,7 +456,11 @@ Page({
         friendQR: db.friendQR || '',
         trial: db.trial || null,
         pinHint: '',
-        expanded: '',
+        expanded:
+          silent &&
+          payload.records?.entries.some((r) => r.key === this.data.expanded)
+            ? this.data.expanded
+            : '',
         enteringCode: !reset && !!this.data.enteringCode,
         editingPlan: false,
         showLatest: !reset && this.data.showLatest && !!payload.daily?.latest,
@@ -476,7 +484,8 @@ Page({
         !this.data.clipError
       )
         this.loadMovie();
-      if (reset || db.records) wx.pageScrollTo({ scrollTop: 0, duration: 0 });
+      if (reset || (db.records && !silent))
+        wx.pageScrollTo({ scrollTop: 0, duration: 0 });
       if (api.web)
         api.address(
           db.room?.id,
@@ -489,6 +498,16 @@ Page({
       else wx.hideShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
     } catch (e) {
       if (id !== this.requestId) return;
+      if (b.op === 'records' && this.data.screen === 'records') {
+        // A room can close, or another device can leave it. Do not keep
+        // stale details visible while access cannot be verified.
+        this.sig = '';
+        this.setData({ records: null, expanded: '' });
+        if (e.status === 400 && (b.filter || b.offset)) {
+          this.setData({ busy: false });
+          return this.load({ op: 'records' }, 'records');
+        }
+      }
       // A changed round needs a new decision. Never carry a pick or edited
       // nickname into a refreshed invitation without another tap.
       if (b.op === 'join-number' && e.status === 409) {

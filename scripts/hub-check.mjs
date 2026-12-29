@@ -194,6 +194,41 @@ try {
   const loggedIn = await state(c);
   assert.equal(loggedIn.me.id, claimed.me.id);
   assert(!loggedIn.rooms.some((x) => x.id === room.id));
+  await p.goto(hall + '#records');
+  await click(p, '.round-log .line');
+  await p.waitForSelector('.breakdown');
+  const closed = await c.request.post(origin + '/api/hall', {
+    headers: { origin },
+    data: { op: 'leave', id: loggedIn.rooms[0].id },
+  });
+  assert(closed.ok());
+  await p.getByText('第一局，和谁玩？').waitFor();
+  assert.equal(await p.locator('.breakdown,.round-log').count(), 0);
+  console.log('PASS history revalidated on remote room closure');
+  const d = await player(390, 844);
+  const pending = await d.request.post(origin + '/api/agent/v1/connect', {
+    data: {},
+  });
+  const { code: temporary } = await pending.json();
+  await d.goto(hall + '#connect=' + temporary);
+  await d.waitForSelector('.handshake');
+  await click(d, '[data-to=register]');
+  await d.getByText(/^登录已有账号/).first().click();
+  const request = await d.locator('.login-number').textContent();
+  await p.goto(hall + '#login');
+  await click(p, '[data-action=add]');
+  await p.fill('[data-field=login]', request);
+  await click(p, '[data-action=approve]');
+  await click(d, '[data-action=login]');
+  await d.waitForSelector('[data-field=pin]');
+  assert.equal(new URL(d.url()).hash, '#connect');
+  assert.equal(await d.locator('[data-field=pin]').inputValue(), '');
+  const switched = await state(d);
+  assert.equal(switched.me.id, claimed.me.id);
+  assert(!switched.agent);
+  console.log(
+    'PASS login from Agent returns to pairing without forwarding a code or consent',
+  );
   assert.deepEqual(errors, []);
   console.log(
     'PASS web entry, filters, signup, Agent consent, friend request, invitation, two rounds, history, workshop return and login from invitation',

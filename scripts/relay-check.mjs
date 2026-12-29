@@ -291,6 +291,16 @@ try {
     ({ card: { path, url, ...rest } }) => rest,
   );
   writeFileSync(join(out, 'cards.json'), JSON.stringify(cards, null, 2));
+  const definition = (await call('templates')).find((g) => g.kind === 'clock');
+  const draft = await call('draft', { definition });
+  assert.equal(draft.open, url + '/#/edit/' + draft.id);
+  await a.goto(draft.open);
+  await status('编辑玩法');
+  assert.equal(await a.locator('#title').inputValue(), definition.title);
+  await b.goto(draft.open);
+  await b.getByText('找不到你的草稿').waitFor();
+  assert.equal(await b.locator('.studio').count(), 0);
+  console.log('PASS Agent draft opens for the author only');
   assert.deepEqual(errors, []);
   console.log(
     'PASS results only, correction, stale receipt, revocation and denied writes',

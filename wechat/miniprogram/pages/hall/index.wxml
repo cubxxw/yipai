@@ -367,7 +367,7 @@
       <button class="line hub-row" data-path="works" bindtap="visit"><view class="icon profile-icon"/><view class="grow">我的作品<view class="sub">编辑草稿或管理已发布的玩法</view></view><view class="chevron"/></button>
     </block>
   </block>
-  <block wx:elif="{{screen==='records'}}">
+  <block wx:elif="{{screen==='records'&&records}}">
     <view wx:if="{{records.total}}" class="portrait results-cover">
       <image class="panorama" src="/art/scene.webp" mode="aspectFill"/>
       <view class="stats">
@@ -390,7 +390,7 @@
       <button class="line" data-key="{{item.key}}" bindtap="expandRecord" aria-expanded="{{expanded===item.key?'true':'false'}}">
         <image class="log-thumb" src="/art/{{item.image}}.webp" mode="aspectFill"/>
         <view class="grow"><view class="name">{{item.title}}</view><view class="sub peer-names">第 {{item.seq}} 局 · {{item.peers}}</view></view>
-        <view class="outcome">{{item.result}}<view class="sub">{{item.date||'第 '+item.seq+' 局'}}</view></view>
+        <view class="outcome">{{item.result}}<view class="sub" wx:if="{{item.date}}">{{item.date}}</view></view>
         <view class="chevron"/>
       </button>
       <view class="breakdown" wx:if="{{expanded===item.key}}">
@@ -530,6 +530,7 @@
     <block wx:if="{{!agent}}">
       <block wx:if="{{pinHint||enteringCode||!web}}">
         <view wx:if="{{pinHint}}" class="handshake">已带入临时码 · 仅确认自己刚申请的连接</view>
+        <view wx:elif="{{web}}" class="sub">重新打开 Agent 发来的链接，或输入你刚申请的连接码。</view>
         <input data-field="pin" value="{{pinHint}}" placeholder="个人 Agent 给你的连接码" bindinput="field" bindconfirm="connect"/>
         <button hover-class="pressed" hover-stay-time="70" class="primary" bindtap="connect">确认连接</button>
         <button wx:if="{{!pinHint}}" class="text" bindtap="copy" data-kind="skill">复制接入指令</button>
