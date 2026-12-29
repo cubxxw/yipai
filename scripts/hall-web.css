@@ -640,7 +640,7 @@ textarea.question-input:focus { outline: 2px solid #ffda66; outline-offset: 1px;
 }
 .decision::backdrop { background:#03091bc9; backdrop-filter:blur(6px) }
 .decision h2 {font-size:21px;line-height:1.35;margin:0}
-.decision p {color:#c6d3e8;font-size:15px;line-height:1.65;margin:12px 0 22px}
+.decision p {text-wrap:pretty;word-break:normal;line-break:strict;color:#c6d3e8;font-size:15px;line-height:1.65;margin:12px 0 22px}
 .decision form {display:flex;gap:12px}
 .decision button {border:0;min-height:46px;background:#2a4063;color:white;flex:1;font:inherit;font-weight:600;border-radius:14px;cursor:pointer}
 .decision button[value=yes] {background:#ffda62;color:#101c35}
@@ -686,4 +686,26 @@ body:has(.decision[open]) {overflow:hidden}
 .shell.web:has(.timepad) .stage .h1 {font-size:clamp(23px,5vw,31px)}
 @media(max-height:460px) and (orientation:landscape) {
  .shell.web:has(.timepad) .timing {--size:210px}
+}
+
+#desk-nav {display:none}
+@media(min-width:920px){
+ #desk-nav:not(:empty) {display:flex;width:min(90%,1104px);height:80px;margin:0 auto;align-items:center;justify-content:space-between}
+ #desk-nav a {color:#fffaf2;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;font-weight:600}
+ #desk-nav nav {display:flex;align-items:center;gap:32px}
+ #desk-nav a:last-child, #desk-nav a:hover {color:#ffda62}
+ #desk-nav nav [aria-current=page]{text-decoration:underline;text-underline-offset:9px;text-decoration-color:#ffda62}
+ #desk-nav a:focus-visible {outline:3px solid #ffda62;outline-offset:3px;border-radius:8px}
+ #desk-nav .logo {font-size:23px;gap:8px;letter-spacing:1px;font-weight:750}
+ #desk-nav .logo img {width:45px;height:32px;object-fit:contain}
+ #desk-nav:not(:empty) + main .shell {min-height:calc(100vh - 80px)}
+ .shell.web.home .navitem {font-weight:600;padding-inline:0;min-width:44px;justify-content:center;margin-left:32px}
+ .web.home .navitem>.icon {display:none}
+ .web.home .harbor::after {content:'';position:absolute;inset:0 0 auto;height:142px;background:linear-gradient(180deg,#03102cc9,transparent);pointer-events:none}
+ .web.home .flow-deck .game {max-height:224px}
+}
+
+@media(min-width:920px){
+ .shell.web.home .navitem:nth-child(3) {margin-left:auto}
+ .shell.web.home .brand {margin-right:16px}
 }

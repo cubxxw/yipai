@@ -160,6 +160,13 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     await b({ ...switchGame, game: 'clock' }, 400);
     assert(!(await b(switchGame)).room.requested);
     assert.equal((await a(read)).room.proposedGames[0].id, 'number');
+    const no = { ...switchGame, op: 'decline-game' };
+    await b(no, 403);
+    await a({ ...no, seq: 0 }, 409);
+    await a(no);
+    assert.equal((await b(read)).room.declined, true);
+    assert.equal((await a(read)).room.proposals, '');
+    await b(switchGame);
     // The host taps the suggestion while another guest reopens the timer.
     const newcomer = await web();
     await newcomer({ op: 'enter', code });

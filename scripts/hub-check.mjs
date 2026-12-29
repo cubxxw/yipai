@@ -232,8 +232,10 @@ try {
   await b.getByText('已提议 · 撤回').waitFor();
   await p.getByText(/想再来一局/).waitFor();
   await click(b, '.suggest-switch [data-game=clock]');
-  await p.locator('.next-round [data-game=clock]').waitFor();
+  await p.locator('.next-round .pill[data-game=clock]').waitFor();
   await check(b, 'room', 'extra-next');
+  await text(p, '暂不换');
+  await b.getByText(/房主暂时不换/).waitFor();
   await click(b, '.rematch-ask');
   await p.getByText(/想再来一局/).waitFor();
   await p.goto(hall + '#friends');

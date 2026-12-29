@@ -37,6 +37,7 @@ import {
 } from './ui.mjs';
 import { base, catalog, randomRound, rules, topic } from './shared/rules.mjs';
 import { play, result, stop, previewRound } from './play.mjs';
+import { watchInvites } from './shared/invites.mjs';
 import { editor, read, aiPanel, importAI, aiPrompt } from './studio.mjs';
 let state,
   route,
@@ -1713,10 +1714,16 @@ else navigate();
 
 // Secondary pages keep room invitations within reach without resetting an editor.
 if (document.querySelector('meta[name=yipai-hall]')) {
+  let inboxTimer,
+    watching = false;
   const updateInbox = async () => {
     const target = $('#room-inbox');
     if (target && !document.hidden && navigator.onLine) {
       try {
+        if (!watching) {
+          watching = true;
+          watchInvites(updateInbox);
+        }
         const data = await request('hall', { op: 'inbox' });
         const invite = data.invites[0];
         if (
@@ -1752,9 +1759,7 @@ if (document.querySelector('meta[name=yipai-hall]')) {
               esc(invite.title) +
               '</span></span>';
             const see =
-              '<a target="_blank" rel="noopener" href="/mini.html#join=' +
-              encodeURIComponent(invite.id) +
-              '">查看邀请 ↗</a>';
+              '<button type="button" data-join aria-label="在新标签页加入房间">加入 ↗</button>';
             target.innerHTML =
               '<div class="room-alert">' +
               info +
@@ -1767,6 +1772,22 @@ if (document.querySelector('meta[name=yipai-hall]')) {
               if (!button || target.dataset.busy || !target.contains(button))
                 return;
               const join = button.hasAttribute('data-join');
+              const popup =
+                preserve && join ? window.open('about:blank', '_blank') : null;
+              if (preserve && join && !popup) {
+                button.outerHTML =
+                  '<a target="_blank" rel="noopener" href="/mini.html#join=' +
+                  encodeURIComponent(invite.id) +
+                  '">查看邀请 ↗</a>';
+                return toast('无法打开新标签页，当前内容已保留');
+              }
+              if (popup) {
+                popup.opener = null;
+                popup.document.title = '一拍';
+                popup.document.body.style.cssText =
+                  'background:#080f23;color:#f7f8ff;font:18px system-ui;display:grid;place-content:center;min-height:90vh';
+                popup.document.body.textContent = '正在加入房间…';
+              }
               target.dataset.busy = 'yes';
               target
                 .querySelectorAll('button')
@@ -1776,17 +1797,23 @@ if (document.querySelector('meta[name=yipai-hall]')) {
                   op: join ? 'enter' : 'decline',
                   id: invite.id,
                 });
-                if (!target.isConnected) return;
-                if (join && data.room?.id === invite.id)
-                  location.href =
+                if (join && data.room?.id === invite.id) {
+                  const url =
                     '/mini.html#room=' + encodeURIComponent(invite.id);
-                else {
-                  target.hidden = true;
-                  target.dataset.key = '';
-                  target.replaceChildren();
-                  toast(join ? '邀请已失效' : '已忽略邀请');
+                  if (popup && !popup.closed)
+                    popup.location.replace(new URL(url, location.href).href);
+                  else if (!preserve && target.isConnected) location.href = url;
+                  else toast('已加入，可从大厅回到房间');
+                } else {
+                  popup?.close();
+                  if (target.isConnected)
+                    toast(join ? '邀请已失效' : '已忽略邀请');
                 }
+                target.hidden = true;
+                target.dataset.key = '';
+                target.replaceChildren();
               } catch (err) {
+                popup?.close();
                 if (target.isConnected) toast(err.message);
               } finally {
                 delete target.dataset.busy;
@@ -1801,7 +1828,8 @@ if (document.querySelector('meta[name=yipai-hall]')) {
         /* Retry quietly without interrupting the current task. */
       }
     }
-    setTimeout(updateInbox, 3000);
+    clearTimeout(inboxTimer);
+    inboxTimer = setTimeout(updateInbox, 3000);
   };
-  setTimeout(updateInbox, 1200);
+  inboxTimer = setTimeout(updateInbox, 700);
 }

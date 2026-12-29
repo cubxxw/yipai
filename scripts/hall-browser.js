@@ -36,6 +36,9 @@ function confirmChoice({ title, content, success }) {
     box.querySelector('[value=no]').textContent = '稍后';
     choices[title] = '生成新找回码';
   }
+  if (title.startsWith('让「') && title.endsWith('」退出？'))
+    choices[title] = '移除设备';
+  if (title === '解散房间？') choices[title] = '解散房间';
   const yes = box.querySelector('[value=yes]');
   yes.textContent =
     choices[title] ||
@@ -164,6 +167,18 @@ window.YipaiBrowser = {
   async call(b) {
     if (!session) {
       const home = await rpc();
+      if (!session)
+        watchInvites(() => {
+          if (
+            appPage.visible &&
+            !appPage.data.busy &&
+            !appPage.data.running &&
+            !appPage.decision
+          ) {
+            appPage.stop();
+            appPage.poll();
+          }
+        });
       session = home.me.id;
       appPage.data.accountEnabled = home.accountEnabled;
       if (home.sessionExpired) notify('此设备已退出，可在「我的」重新登录');
@@ -435,6 +450,25 @@ window.Page = (page) => {
     const fragment = tree(page.data);
     const playing = movie && !movie.paused;
     main.replaceChildren(buildNode(fragment));
+    const desk = document.querySelector('#desk-nav');
+    const hub = [
+      'friends',
+      'profile',
+      'records',
+      'search',
+      'agent',
+      'create',
+      'account',
+    ].includes(page.data.screen);
+    if (hub && page.data.loaded && !desk.childElementCount) {
+      desk.innerHTML =
+        '<a href="/mini.html" class="logo" aria-label="一拍大厅"><img src="/art/logo.svg" alt="">一拍</a><nav aria-label="主导航"><a href="/mini.html#connect">Agent</a><a href="/mini.html#friends">朋友</a><a href="/mini.html#profile">我的</a><a href="/mini.html#create">创建</a></nav>';
+    } else if (!hub && desk.childElementCount) desk.replaceChildren();
+    if (hub)
+      for (const a of desk.querySelectorAll('nav a')) {
+        if (a.hash === location.hash) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+      }
     const title = outlineHall();
     if (playing && movie?.isConnected) movie.play().catch(() => {});
     if (page.dirty)

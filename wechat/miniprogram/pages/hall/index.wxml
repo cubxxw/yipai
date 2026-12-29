@@ -8,7 +8,7 @@
       <image class="mark" src="/art/logo.svg" mode="aspectFit"/><text class="brand">一拍</text>
       <button wx:if="{{loaded&&web}}" class="navitem" data-to="agent" bindtap="nav">Agent</button>
       <button wx:if="{{loaded}}" class="navitem" data-to="friends" bindtap="nav"><view class="icon friends-icon"/>朋友<view wx:if="{{hasNews}}" class="dot"/></button>
-      <button wx:if="{{loaded}}" class="navitem" data-to="profile" bindtap="nav"><view class="icon profile-icon"/>我的</button>
+      <button wx:if="{{loaded}}" class="navitem" data-to="profile" bindtap="nav"><view class="icon profile-icon"/>我的<view wx:if="{{web&&needsBackup}}" class="dot"/></button>
       <button wx:if="{{loaded&&guest&&accountEnabled}}" class="navitem access" data-to="register" bindtap="nav">登录 / 注册</button>
     </view>
   </block>
@@ -74,7 +74,7 @@
       </block>
       <block wx:else>
         <view class="muted">开局后会自动出现在这里</view>
-        <view class="sub">给房主提个建议</view>
+        <view class="sub" role="status">{{room.declined?'房主想试试别的玩法':room.vote?'已提议，等房主开局':'给房主提个建议'}}</view>
         <view class="flex proposal-options">
           <button wx:for="{{suggestions}}" wx:key="id" class="pill" aria-pressed="{{room.vote===item.id?'true':'false'}}" data-game="{{item.id}}" bindtap="suggestGame">{{room.vote===item.id?'撤回 · ':''}}{{item.title}}</button>
         </view>
@@ -220,12 +220,15 @@
     </block>
     <view wx:if="{{room.sealed&&room.host&&room.wantsMore}}" class="next-round gold" role="status">{{room.wantsMore}} 想再来一局</view>
     <button wx:if="{{room.sealed&&!room.host&&!turn.missed}}" class="text rematch-ask" bindtap="suggestAgain" aria-pressed="{{room.requested?'true':'false'}}">{{room.requested?'已提议 · 撤回':'提议再来一局'}}</button>
-    <view wx:if="{{room.sealed&&room.host&&room.proposals}}" class="next-round">
-      <view role="status">{{room.proposals}}</view>
-      <view class="flex proposal-options"><button class="pill" wx:for="{{room.proposedGames}}" wx:key="id" data-game="{{item.id}}" bindtap="game">玩{{item.title}}</button></view>
+    <view wx:if="{{room.host&&room.proposals}}" class="next-round">
+      <view wx:if="{{room.sealed}}" role="status">{{room.proposals}}</view>
+      <view class="flex proposal-options" wx:for="{{room.proposedGames}}" wx:key="id">
+        <button class="pill" data-game="{{item.id}}" bindtap="game">玩{{item.title}}</button>
+        <button class="text" data-game="{{item.id}}" bindtap="declineGame">{{room.seq?'暂不换':'先不玩'}}</button>
+      </view>
     </view>
     <view wx:if="{{room.sealed&&!room.host&&!turn.missed}}" class="suggest-switch">
-      <view class="sub" role="status">{{room.vote?'已提议，等房主开局':'想换游戏？提议给房主'}}</view>
+      <view class="sub" role="status">{{room.declined?'房主暂时不换，试试其他玩法':room.vote?'已提议，等房主开局':'想换游戏？提议给房主'}}</view>
       <view class="flex proposal-options"><button wx:for="{{suggestions}}" wx:key="id" class="pill" aria-pressed="{{room.vote===item.id?'true':'false'}}" data-game="{{item.id}}" bindtap="suggestGame">{{room.vote===item.id?'撤回 · ':''}}{{item.title}}</button></view>
     </view>
     <view wx:if="{{turn.next}}" class="next-round"><view class="icon time-ring" aria-hidden="true"/>{{turn.next}}</view>
@@ -477,7 +480,7 @@
       <button class="line self-code" data-kind="player" bindtap="copy">好友码　{{me.code}}<view class="icon copy-link"/></button>
     </view>
     <button class="line" wx:if="{{web&&accountEnabled&&guest}}" data-to="register" bindtap="nav"><view class="grow gold">注册一拍</view><view class="chevron"/></button>
-    <button class="line" wx:if="{{web&&accountEnabled}}" bindtap="account"><view class="grow">登录与同步</view><view class="chevron"/></button>
+    <button class="line" wx:if="{{web&&accountEnabled}}" bindtap="account"><view class="grow">登录与同步</view><text wx:if="{{needsBackup}}" class="gold">补办找回码</text><view class="chevron"/></button>
     <button class="line" data-to="friends" bindtap="nav"><view class="grow">我的朋友</view><text class="{{pendingCount?'gold':'muted'}}">{{pendingCount?pendingCount+' 条申请':friends.length+' 人'}}</text><view class="chevron"/></button>
     <button class="line" data-to="agent" bindtap="nav"><view class="grow">个人 Agent</view><text class="muted">{{agent?agent.name:'连接'}}</text><view class="chevron"/></button>
     <button class="line" bindtap="showRecords"><view class="grow">对局记录</view><view class="chevron"/></button>
@@ -507,7 +510,7 @@
           <button class="text" data-action="withdraw" data-id="{{item.id}}" bindtap="accountChoice">撤回</button>
         </view>
         <view class="line" wx:for="{{accountState.devices}}" wx:key="id">
-          <view class="grow"><button class="device-name" data-id="{{item.id}}" data-action="editName" bindtap="accountChoice">{{item.label||item.device}} <text class="gold">改名</text><view class="sub">{{item.label?item.device+' · ':''}}{{item.date}} 登录</view></button></view>
+          <view class="grow"><button class="device-name" data-id="{{item.id}}" data-action="editName" bindtap="accountChoice">{{item.displayName}} <text class="gold">改名</text><view class="sub">{{item.label?item.device+' · ':''}}{{item.date}} 登录</view></button></view>
           <text wx:if="{{item.current}}" class="gold">本设备</text>
           <button wx:else class="text danger" data-id="{{item.id}}" data-action="revoke" bindtap="accountChoice">移除</button>
         </view>
@@ -785,10 +788,11 @@
         <view class="label"><view class="icon pad"/>{{screen==='home'?(rooms.length?'选游戏开新房':'来一局'):'一起玩什么？'}}</view>
         <button class="text" bindtap="game" data-game="custom"><view class="icon pen"/>自己出题</button>
       </view>
-      <view class="deck">
-        <button wx:for="{{quick}}" wx:key="id" class="game cover-{{item.image}}" hover-class="pressed" hover-stay-time="70" bindtap="game" data-game="{{item.id}}" data-version="{{item.version}}">
+      <view class="deck {{blend?'flow-deck':''}}">
+        <button wx:for="{{blend&&screen==='home'&&shelf==='all'?allGames:quick}}" wx:key="id" class="game cover-{{item.image}} {{item.wide?'flow-pair':''}}" hover-class="pressed" hover-stay-time="70" bindtap="game" data-game="{{item.id}}" data-version="{{item.version}}">
           <view class="cover">
             <image src="/art/{{item.image}}.webp" class="thumb" mode="aspectFill" webp="{{true}}"/>
+            <view wx:if="{{item.duo}}" class="pair-emblem emblem-{{item.id}}" aria-hidden="true"/>
             <view class="play-icon"/>
           </view>
           <view class="legend">
@@ -799,7 +803,7 @@
         </button>
       </view>
       </block>
-      <block wx:if="{{screen!=='home'||shelf!=='quick'}}">
+      <block wx:if="{{screen!=='home'||shelf==='duo'||(!blend&&shelf==='all')}}">
       <view wx:if="{{screen!=='home'||shelf==='all'}}" class="heading pair-heading"><view class="label"><view class="icon friends-icon"/>两个人玩</view><text wx:if="{{room.team.length>2}}" class="sub">另开双人房可玩</text></view>
       <view class="deck">
         <button wx:for="{{duos}}" wx:key="id" class="game cover-{{item.image}}" hover-class="pressed" hover-stay-time="70" bindtap="game" data-game="{{item.id}}" data-version="{{item.version}}">

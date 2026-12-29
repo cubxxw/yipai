@@ -36,7 +36,7 @@ const accountPage = {
     this.setData({ justRecovered: false });
     this.confirm(
       '账号已找回',
-      '旧码已失效。请生成新码并安全保存。稍后可在「我的 → 登录与同步」补办。',
+      '旧码已失效。请保存新码，也可稍后在「我的」补办。',
       () => this.openAccount('backup'),
     );
   },
@@ -166,12 +166,15 @@ const accountPage = {
         );
       case 'withdraw':
         return run('withdraw', { id });
-      case 'revoke':
+      case 'revoke': {
+        const device = state?.devices?.find((d) => d.id === id && !d.current);
+        if (!device) return;
         return this.confirm(
-          '让这台设备退出？',
-          '它需要重新登录才能访问你的记录。',
+          '让「' + device.displayName + '」退出？',
+          device.date + ' 登录。退出后，这台设备需要重新登录才能访问你的记录。',
           () => run('revoke', { id }),
         );
+      }
       case 'request':
         return run(action);
     }
@@ -201,6 +204,21 @@ const accountPage = {
           ? this.exitAccount()
           : this.deviceAction('devices');
       if (r.devices) {
+        const groups = new Map();
+        for (const device of r.devices) {
+          const matches = groups.get(device.device) || [];
+          matches.push(device);
+          groups.set(device.device, matches);
+        }
+        // Order by stable login identity so the same device has the same
+        // ordinal regardless of which device is looking at the list.
+        for (const group of groups.values())
+          group
+            .sort((a, b) => a.created - b.created || a.id.localeCompare(b.id))
+            .forEach((d, i) => {
+              const number = group.length > 1 ? ' ' + (i + 1) : '';
+              d.displayName = d.label || d.device + number;
+            });
         r.devices.forEach((d) => {
           d.date = new Date(d.created).toLocaleString('zh-CN', {
             month: 'numeric',
@@ -213,8 +231,9 @@ const accountPage = {
       if (op === 'request') r.code = r.code.slice(0, 4) + ' ' + r.code.slice(4);
       this.setData({
         ...(op === 'backup'
-          ? { recoverySaved: false, justRecovered: false }
+          ? { recoverySaved: false, justRecovered: false, needsBackup: false }
           : {}),
+        ...(r.devices && r.backedUp ? { needsBackup: false } : {}),
         accountState: { mode: r.devices ? 'devices' : op, ...r },
       });
       wx.pageScrollTo({ scrollTop: 0 });

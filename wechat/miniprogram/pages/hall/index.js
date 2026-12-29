@@ -113,6 +113,16 @@ function shape(db) {
     image: picture(g),
     caption: (g.official && captions[g.id]) || g.desc,
   }));
+  const balance = (items) => {
+    const rest = items.length % 3;
+    const paired = rest === 1 ? 4 : rest;
+    return items.map((g, i) => ({
+      ...g,
+      wide: items.length > 3 && i >= items.length - paired,
+    }));
+  };
+  const quick = games.filter((x) => x.kind !== 'daily' && !x.duo);
+  const duos = games.filter((x) => x.duo);
   const [invitation = null, ...moreInvites] = db.invites;
   const recent = invitation ? null : db.rooms[0] || null;
   const room = db.room;
@@ -169,9 +179,11 @@ function shape(db) {
         g.id !== room?.g?.id &&
         ['clock', 'know', 'number'].includes(g.id),
     ),
-    duos: games.filter((x) => x.duo),
+    duos,
+    allGames: balance([...quick, ...duos]),
+    blend: quick.length > 3,
     daily,
-    quick: games.filter((x) => x.kind !== 'daily' && !x.duo),
+    quick: balance(quick),
     sports: games.filter((x) => x.kind === 'daily'),
     codeText: room?.code?.match(/.{1,4}/g)?.join(' ') || '',
     greeting: new Date().getHours() >= 17 ? '今晚' : '今天',
@@ -813,6 +825,8 @@ Page({
       return this.load({ op: 'home' }, 'friends');
     if (['contact', 'trial'].includes(this.data.screen)) return this.home();
     const prev = this.backTo.pop();
+    if (this.data.screen === 'members' && this.data.room)
+      return this.load({ op: 'room', id: this.data.room.id, watch: true });
     if (prev === 'alerts' && this.alertTarget) {
       const target = this.alertTarget;
       return this.load(target, 'alerts').then(() => {
@@ -1178,6 +1192,15 @@ Page({
   toggleRule() {
     this.setData({ low: !this.data.low });
   },
+  declineGame(e) {
+    const { id, seq } = this.data.room;
+    return this.load({
+      op: 'decline-game',
+      id,
+      seq,
+      game: e.currentTarget.dataset.game,
+    });
+  },
   suggestGame(e) {
     const room = this.data.room;
     const game = e.currentTarget.dataset.game;
@@ -1311,8 +1334,10 @@ Page({
     const { id, host } = this.data.room;
     this.confirm(
       host ? '解散房间？' : '离开房间？',
-      (host ? '所有人将无法再进入。' : '下次需要重新加入。') +
-        '已经参加的每日赛会单独保留。',
+      (host
+        ? '解散后，所有人都无法进入，也无法回看这个房间的历史对局。'
+        : '离开后，你将无法回看这个房间的历史对局。') +
+        '已参加的每日赛会保留。',
       () => this.load({ op: 'leave', id }),
     );
   },

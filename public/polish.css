@@ -549,3 +549,17 @@ body:has(.hall-links) dialog .soft {background:#233b62}
 body:has(.hall-links) dialog .row:has([data-a=save-copy]) {justify-content:flex-end}
 body:has(.hall-links) .workshop .entry:hover {background:transparent}
 body:has(.hall-links) .workshop .entry .minor:hover {color:var(--y)}
+
+/* Never cover form fields when there is a physical keyboard or a short viewport. */
+body:has(.hall-links) .studio .form {padding-bottom:20px}
+body:has(.hall-links) .studio:focus-within .foot {position:static}
+@media (min-width:760px), (max-height:700px) {
+ body:has(.hall-links) .studio .foot {position:static;border-radius:18px}
+}
+@media (min-width:920px) {
+ #app .top.wrap:has(.hall-links) {width:min(90%,1104px);max-width:1104px;height:80px;margin:0 auto;padding:0}
+ #app .top .logo:has(img) {font-size:23px;gap:8px;letter-spacing:1px;font-weight:750}
+ #app .top .logo img {width:45px;height:32px;object-fit:contain}
+ #app .top .hall-links {font-size:16px;gap:32px;font-weight:600}
+ #app .top .hall-links .create {font-size:16px;color:#ffda62}
+}

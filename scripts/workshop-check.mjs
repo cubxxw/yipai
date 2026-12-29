@@ -50,6 +50,40 @@ try {
   assert.equal(await a.inputValue('#desc'), '等流星划过，再按停。');
   await a.fill('#seconds', '2.5');
   await check(a, 'creator');
+  const hall = async (client, data) => {
+    const r = data
+      ? await client.request.post(base + '/api/hall', {
+          data,
+          headers: { origin: base },
+        })
+      : await client.request.get(base + '/api/hall');
+    assert.ok(r.ok());
+    return r.json();
+  };
+  const other = await browser.newContext();
+  const owner = (await hall(other)).me,
+    editor = (await hall(context)).me;
+  await hall(other, { op: 'friend', code: editor.code });
+  await hall(context, { op: 'friend', id: owner.id });
+  await a.focus('#title');
+  const { room } = await hall(other, {
+    op: 'create',
+    stamp: crypto.randomUUID(),
+    game: 'number',
+    friends: [editor.id],
+  });
+  await a.waitForSelector('#room-inbox [data-join]');
+  assert.equal(await a.evaluate(() => document.activeElement.id), 'title');
+  const popup = a.waitForEvent('popup');
+  await a.locator('#room-inbox [data-join]').click();
+  const playing = await popup;
+  await playing.waitForSelector('.number-room .option');
+  assert.equal(new URL(playing.url()).hash, '#room=' + room.id);
+  await playing.close();
+  await hall(other, { op: 'leave', id: room.id });
+  await other.close();
+  assert.equal(await a.inputValue('#title'), '流星经过两秒半');
+  await a.bringToFront();
   await press(a, 'save');
   await a.locator('.workshop .my-work').waitFor();
   const edit = await a
@@ -78,6 +112,27 @@ try {
   assert.equal(live.version, 1);
   assert.equal(data.mine.find((g) => !g.published).draft.title, '另一个版本');
   await check(b, 'works');
+  await a.goto(base + '/mini.html');
+  await a.waitForSelector('.flow-deck .game');
+  for (const width of [320, 390, 1280]) {
+    await a.setViewportSize({ width, height: width === 320 ? 640 : 844 });
+    const rows = await a.locator('.flow-deck .game').evaluateAll((nodes) => {
+      const lines = {};
+      for (const node of nodes) {
+        const y = Math.round(node.getBoundingClientRect().top);
+        lines[y] = (lines[y] || 0) + 1;
+      }
+      return Object.values(lines);
+    });
+    assert.deepEqual(rows, [3, 2, 2]);
+    if (shots && width === 390)
+      await a.screenshot({
+        path: join(shots, 'extra-remix-grid.png'),
+        fullPage: true,
+        mask: [a.locator('.self-code,.code,.pass-qr')],
+      });
+  }
+  await b.bringToFront();
   await press(b, 'manage:' + live.id);
   await b.getByText('今晚的流星 · v1').waitFor();
   await press(b, 'hide:' + live.id);

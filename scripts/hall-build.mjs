@@ -45,6 +45,7 @@ const {
   ],
 });
 await stop();
+import { watchInvites } from '../public/shared/invites.mjs';
 import { dialFace } from '../public/shared/dial.mjs';
 const viewer = readFileSync(
   new URL('./hall-browser.js', import.meta.url),
@@ -58,6 +59,7 @@ ${wxml}
 ${css}
 ${readFileSync(new URL('./hall-account.js', import.meta.url), 'utf8')}
 const dialFace = ${JSON.stringify(dialFace)};
+${watchInvites.toString()}
 ${viewer}
 ${readFileSync(new URL('./hall-motion.js', import.meta.url), 'utf8')}
 ${js.text}
@@ -91,7 +93,7 @@ output{position:fixed;bottom:45px;left:50%;transform:translateX(-50%);background
 ${readFileSync(new URL('../public/dial.css', import.meta.url), 'utf8')}
 ${webStyles}
 </style></head>
-<body><main><noscript>请开启 JavaScript 玩一拍</noscript></main><div id="turn-status" role="status" aria-atomic="true"></div><output hidden aria-live="polite"></output><script src="/${filename}"></script></body></html>`;
+<body><header id="desk-nav"></header><main><noscript>请开启 JavaScript 玩一拍</noscript></main><div id="turn-status" role="status" aria-atomic="true"></div><output hidden aria-live="polite"></output><script src="/${filename}"></script></body></html>`;
 mkdirSync(dest, { recursive: true });
 writeFileSync(join(dest, filename), script);
 writeFileSync(join(dest, 'mini.html'), html);

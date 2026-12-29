@@ -1419,3 +1419,8 @@ input {
 .elapsed {font-variant-numeric:tabular-nums;min-width:6ch;text-align:center;margin-left:8px}
 .suggest-switch {text-align:center;margin:0 auto 16px}
 .suggest-switch .proposal-options,.next-round .proposal-options {justify-content:center;flex-wrap:wrap}
+
+/* Keep full rows of three, then balance the final four or two cards. */
+.deck.flow-deck {grid-template-columns:repeat(6,minmax(0,1fr))}
+.flow-deck .game {grid-column:span 2}
+.flow-deck .game.flow-pair {grid-column:span 3}

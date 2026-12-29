@@ -2,6 +2,7 @@ import { tables } from './lib/table.mjs';
 import { tableEndpoint, fragment } from './lib/table-mcp.mjs';
 import { parties } from './lib/parties.mjs';
 import { walkingWeeks, wechatLogin } from './lib/wechat.mjs';
+import { roomEvents } from './lib/room-events.mjs';
 import { cloudPolicy, recoveryCodes } from './lib/cloud.mjs';
 import { playerSessions } from './lib/player-sessions.mjs';
 import { leagues } from './lib/leagues.mjs';
@@ -213,7 +214,16 @@ export function platform({
     matches,
     save: (uid, definition) => handle('save', { definition }, { id: uid }),
   });
+  const roomSignals = roomEvents(
+    (id) =>
+      !!get(
+        'SELECT 1 FROM player_sessions WHERE id=? AND expires>?',
+        id,
+        Number(now()),
+      ),
+  );
   const hall = parties({
+    notifyInvite: roomSignals.notify,
     db,
     get,
     run,
@@ -859,12 +869,21 @@ export function platform({
         me = first.me;
         setPlayer(res, first.value);
       }
+      if (req.method === 'GET' && path === '/api/hall/events') {
+        if (!me || !session || req.headers.accept !== 'text/event-stream') {
+          res.writeHead(204);
+          res.end();
+          return;
+        }
+        return roomSignals.listen(res, session);
+      }
       ok(me, '请刷新页面，允许保存访客身份。', 403);
       if (req.method === 'GET') {
         if (path === '/api/hall')
           return json({
             ...hall.invoke(me, { op: 'home' }),
             guest: sessions.isGuest(me.id),
+            needsBackup: sessions.needsBackup(me.id),
             accountEnabled: !!cloud || localHost,
             sessionExpired: !!sid && !session,
           });
@@ -932,6 +951,7 @@ export function platform({
       if (path === '/api/hall') {
         const result = transaction(() => hall.invoke(me, b));
         result.guest = sessions.isGuest(me.id);
+        if (b.op !== 'inbox') result.needsBackup = sessions.needsBackup(me.id);
         if (b.op === 'friend-card') {
           const origin = cloud ? cloud.origin : 'http://' + h;
           result.friendQR = await qr.toDataURL(
@@ -1126,6 +1146,7 @@ export function platform({
       clearInterval(expiry);
       for (const j of [...jobs.values(), ...predictions.values()])
         j.controller.abort();
+      roomSignals.close();
       srv.close();
       exposed?.close();
       hall.close();

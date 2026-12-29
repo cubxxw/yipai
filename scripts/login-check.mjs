@@ -152,6 +152,11 @@ try {
   await action(c, 'recover');
   const replace = c.locator('dialog.replacement[open] button[value=yes]');
   await replace.waitFor();
+  assert.equal(
+    (await (await c.request.get(new URL('/api/hall', base).href)).json())
+      .needsBackup,
+    true,
+  );
   for (const [width, height] of [
     [320, 640],
     [1280, 800],
@@ -182,6 +187,11 @@ try {
   }
   await tap(c, '生成新找回码');
   await c.locator('.backup-value').waitFor();
+  assert.equal(
+    (await (await c.request.get(new URL('/api/hall', base).href)).json())
+      .needsBackup,
+    false,
+  );
   assert(
     (await c.locator('.backup-value').textContent()) !== backup,
     'recovery code must rotate',
