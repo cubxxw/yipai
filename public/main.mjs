@@ -856,8 +856,10 @@ async function share(path, wifi = false, ready) {
 // Keep unfinished fields, including temporarily invalid numbers, while
 // comparing templates in this editor. Never persist them to another account.
 const templateEdits = new Map();
-let pendingSequel;
+let pendingSequel,
+  unsavedRules = false;
 async function navigate() {
+  unsavedRules = false;
   const sequel = pendingSequel;
   pendingSequel = null;
   const epoch = ++serial,
@@ -1375,13 +1377,25 @@ async function act(a, x, btn) {
           b('redeem-panel', '已有找回码', 'soft full'),
       );
     case 'issue-code': {
-      const { code } = await request('recovery', {});
+      const { code, receipt } = await request('recovery', {});
       panel(
         '保存到密码管理器',
         '<p>持有码的人可以登录你的身份。请勿分享，也不要发给 Agent。</p><input readonly type="password" autocomplete="off" id="recovery" aria-label="找回码">' +
-          b('copy-code', '复制找回码', 'primary full'),
+          b('copy-code', '复制找回码', 'primary full') +
+          b('saved-recovery', '已保存，返回', 'soft full'),
       );
       $('#recovery').value = code;
+      $('#recovery').dataset.receipt = receipt;
+      return;
+    }
+    case 'saved-recovery': {
+      const field = $('#recovery');
+      await request('account', {
+        op: 'saved-backup',
+        player: state.me.id,
+        receipt: field.dataset.receipt,
+      });
+      if (field.isConnected) close();
       return;
     }
     case 'copy-code':
@@ -1591,6 +1605,7 @@ async function act(a, x, btn) {
         editing.base = d.kind;
       }
       editing.definition = d;
+      unsavedRules = true;
       close();
       return renderEditor();
     }
@@ -1628,7 +1643,34 @@ async function act(a, x, btn) {
   }
 }
 document.addEventListener('click', async (e) => {
-  if (e.target.closest('a')) close();
+  const link = e.target.closest('a');
+  if (
+    link?.closest('.top') &&
+    unsavedRules &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.shiftKey &&
+    !e.altKey
+  ) {
+    e.preventDefault();
+    const epoch = serial;
+    panel(
+      '离开创作页？',
+      '<p>离开会丢失未保存的规则。</p>' +
+        row(
+          b('close', '继续编辑', 'soft') +
+            '<button type="button" class="primary" id="leave-editor">放弃修改</button>',
+        ),
+    );
+    $('#leave-editor').onclick = () => {
+      if (serial !== epoch || !link.isConnected) return close();
+      unsavedRules = false;
+      close();
+      location.assign(link.href);
+    };
+    return;
+  }
+  if (link) close();
   const btn = e.target.closest('[data-a]');
   if (!btn || btn.disabled) return;
   const [a, x] = btn.dataset.a.split(':');
@@ -1640,6 +1682,9 @@ document.addEventListener('click', async (e) => {
   } finally {
     btn.disabled = false;
   }
+});
+document.addEventListener('input', (e) => {
+  if (e.isTrusted && e.target.closest('.studio .form')) unsavedRules = true;
 });
 window.onhashchange = navigate;
 let updating = false;

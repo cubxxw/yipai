@@ -110,7 +110,10 @@ test('Cloud invite is reusable, opt-in, revocable and persists through a restart
     assert.equal((await agent()).competitions[0].today.board[0].id, me.id);
     await a('unpair', {});
     await a('agent/v1/arena', {}, 403, { authorization: 'Bearer ' + token });
-    const { code } = await a('recovery', {});
+    const { code, receipt } = await a('recovery', {});
+    assert.ok((await a('hall')).needsBackup);
+    await a('account', { op: 'saved-backup', player: me.id, receipt });
+    assert.equal((await a('hall')).needsBackup, false);
     server.close();
     server = launch();
     await server.start();

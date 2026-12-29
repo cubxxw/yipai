@@ -965,7 +965,11 @@ export function platform({
       }
       if (b.connectCode) ok(cloud || localHost, '请在主机上配对', 403);
       if (cloud && path === '/api/recovery')
-        return json(transaction(() => recovery.issue(me.id)));
+        return json(
+          transaction(() =>
+            sessions.invoke(session, { op: 'backup', player: me.id }, ua),
+          ),
+        );
       if (cloud && path === '/api/recover') {
         const value = transaction(() => sessions.recover(b.code, session, ua));
         setPlayer(res, value);

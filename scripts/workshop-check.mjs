@@ -62,6 +62,11 @@ try {
   assert.equal(await a.inputValue('#desc'), '等流星划过，再按停。');
   await a.fill('#seconds', '2.5');
   await check(a, 'creator');
+  await a.locator('.hall-links [href$="#friends"]').click();
+  await a.getByText('离开创作页？').waitFor();
+  await a.keyboard.press('Escape');
+  assert.equal(await a.inputValue('#title'), '流星经过两秒半');
+  assert.equal(await a.inputValue('#seconds'), '2.5');
   const hall = async (client, data) => {
     const r = data
       ? await client.request.post(base + '/api/hall', {
