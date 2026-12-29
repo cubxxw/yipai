@@ -111,11 +111,7 @@ function layout(content, cls = '') {
     brand +
     (unified
       ? '<div class="hall-links"><a href="/mini.html#connect">Agent</a><a href="/mini.html#friends">朋友</a><a href="/mini.html#profile">我的</a>' +
-        (route === 'quick'
-          ? link('studio', '创建玩法', 'create')
-          : route === 'race'
-            ? link('reports', '战报', 'create')
-            : link('create', '创建', 'create')) +
+        '<a class="create" href="/mini.html#create">创建</a>' +
         '</div>'
       : '<div class="tools">' +
         search +
@@ -1521,7 +1517,20 @@ async function act(a, x, btn) {
       await navigate();
       return toast('已删除草稿');
     }
-    case 'hide':
+    case 'hide': {
+      const entry = state.mine.find((g) => g.id === x);
+      if (!entry?.published) return;
+      const published = state.list.find((g) => g.id === x);
+      return panel(
+        '下架「' + (published?.title || entry.draft.title) + '」？',
+        '<p>大厅将不再展示，不能再开新局。已开局的朋友仍可玩完，成绩和私人草稿都会保留。</p>' +
+          row(
+            b('close', '取消', 'soft') +
+              b('confirm-hide:' + x, '确认下架', 'primary'),
+          ),
+      );
+    }
+    case 'confirm-hide':
       await request('hide', {
         id: x,
         expectedModified: state.mine.find((g) => g.id === x)?.modified,

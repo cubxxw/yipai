@@ -165,7 +165,7 @@ try {
   await raceHome(a);
   await a.locator('.activeRace').waitFor();
   await snap(a, 'active');
-  await a.locator('.create').click();
+  await a.locator('[data-a="race-new:custom"]').click();
   await a.fill('#contestTitle', '每天跳绳');
   await a.fill('#contestUnit', '次');
   await snap(a, 'create');

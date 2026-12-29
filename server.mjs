@@ -948,6 +948,18 @@ export function platform({
           sessions.invoke(session, b, ua),
         );
         if (cookie !== undefined) setPlayer(res, cookie);
+        if (
+          [
+            'rename-device',
+            'revoke',
+            'saved-backup',
+            'backup',
+            'withdraw',
+          ].includes(b.op)
+        )
+          roomSignals.notify(me.id);
+        if (cookie && ['login', 'recover'].includes(b.op))
+          roomSignals.notify(sessions.current(cookie, ua).uid);
         return json(result);
       }
       if (path === '/api/hall') {
@@ -973,6 +985,7 @@ export function platform({
       if (cloud && path === '/api/recover') {
         const value = transaction(() => sessions.recover(b.code, session, ua));
         setPlayer(res, value);
+        roomSignals.notify(sessions.current(value, ua).uid);
         return json({ ok: true });
       }
       if (

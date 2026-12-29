@@ -131,6 +131,16 @@ try {
   await cold.getByText('离开当前页面？').waitFor();
   await cold.keyboard.press('Escape');
   assert.equal(await cold.inputValue('.profile [data-field=name]'), '先不保存');
+  await cold.setViewportSize({ width: 390, height: 844 });
+  for (const target of ['.back', '.line:has-text("对局记录")']) {
+    await cold.locator(target).first().click();
+    await cold.getByText('放弃昵称修改？').waitFor();
+    await cold.keyboard.press('Escape');
+    assert.equal(
+      await cold.inputValue('.profile [data-field=name]'),
+      '先不保存',
+    );
+  }
   await cold.close();
   await check(p, 'home', 'small');
   await click(p, '[data-to=search]');

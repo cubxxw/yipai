@@ -10,6 +10,10 @@ export function watchInvites(refresh) {
     if (stream) return;
     stream = new EventSource('/api/hall/events');
     stream.onmessage = () => refresh();
+    stream.addEventListener('expired', () => {
+      close();
+      location.replace('/mini.html');
+    });
   }
   document.addEventListener('visibilitychange', listen);
   window.addEventListener('pagehide', close);

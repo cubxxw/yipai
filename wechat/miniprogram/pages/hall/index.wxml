@@ -8,8 +8,10 @@
       <image class="mark" src="/art/logo.svg" mode="aspectFit"/><text class="brand">一拍</text>
       <button wx:if="{{loaded&&web}}" class="navitem" data-to="agent" bindtap="nav">Agent</button>
       <button wx:if="{{loaded}}" class="navitem" data-to="friends" bindtap="nav"><view class="icon friends-icon"/>朋友<view wx:if="{{hasNews}}" class="dot"/></button>
-      <button wx:if="{{loaded}}" class="navitem" data-to="profile" bindtap="nav"><view class="icon profile-icon"/>我的<view wx:if="{{web&&needsBackup}}" class="dot"/></button>
-      <button wx:if="{{loaded&&guest&&accountEnabled}}" class="navitem access" data-to="register" bindtap="nav">登录 / 注册</button>
+      <button wx:if="{{loaded}}" class="navitem" data-to="profile" bindtap="nav"><view class="icon profile-icon"/>我的</button>
+      <button wx:if="{{loaded&&web}}" class="navitem create-desktop" bindtap="createHub">创建</button>
+      <button wx:if="{{loaded&&web&&needsBackup&&accountEnabled}}" class="navitem access backup-link" bindtap="account">补办找回码</button>
+      <button wx:elif="{{loaded&&guest&&accountEnabled}}" class="navitem access" data-to="register" bindtap="nav">登录 / 注册</button>
     </view>
   </block>
   <view wx:else class="nav">
@@ -437,7 +439,8 @@
     <view class="blank" wx:if="{{!records.entries.length}}">
       <view class="muted">{{records.total?'记录已变化，请重新查看':records.pastOnly?'退出或已解散的房间不再显示。':'和朋友玩完第一局，就能在这里回看。'}}</view>
       <button wx:if="{{records.total}}" class="text" bindtap="showRecords">全部对局</button>
-      <button wx:else class="primary send" bindtap="home">去选玩法</button>
+      <button wx:elif="{{records.pastOnly&&playFriends.length}}" class="primary send" data-to="friends" bindtap="nav">再约一位朋友</button>
+      <button wx:if="{{!records.total}}" class="{{records.pastOnly&&playFriends.length?'text':'primary send'}}" bindtap="home">去选玩法</button>
     </view>
     <view class="round-log" wx:for="{{records.entries}}" wx:key="key">
       <button class="line" data-key="{{item.key}}" bindtap="expandRecord" aria-expanded="{{expanded===item.key?'true':'false'}}">

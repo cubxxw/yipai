@@ -214,6 +214,16 @@ try {
   await press(b, 'manage:' + live.id);
   await b.getByText('今晚的流星 · v2').waitFor();
   await press(b, 'hide:' + live.id);
+  await b.getByText('确认下架').waitFor();
+  await b.keyboard.press('Escape');
+  assert.ok(
+    (await (await context.request.get(base + '/api/boot')).json()).list.some(
+      (g) => g.id === live.id,
+    ),
+  );
+  await press(b, 'manage:' + live.id);
+  await press(b, 'hide:' + live.id);
+  await press(b, 'confirm-hide:' + live.id);
   await b.getByText(/已下架/).waitFor();
   assert.equal(await b.locator('.my-work [data-a^="discard:"]').count(), 2);
   await a.reload();

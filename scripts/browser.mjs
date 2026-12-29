@@ -64,7 +64,10 @@ try {
     assert.equal(await p.locator('.tile').count(), 4);
     await shot(p, name);
   }
+  const hub =
+    (await a.locator('.create').getAttribute('href')) === '/mini.html#create';
   await a.locator('.create').click();
+  if (hub) await a.locator('[data-path=studio]').click();
   await visible(a, '.form');
   await act(a, 'smart');
   await visible(a, '#idea');

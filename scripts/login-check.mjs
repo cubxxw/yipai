@@ -114,12 +114,16 @@ try {
   await c.locator('.stage').getByText('都撞号了，平局').waitFor();
   await c.getByText(/此前的对局/).click();
   await c.getByText('第 1 局 · 别撞号').waitFor();
+  await c.locator('.back').click();
+  await c.locator('.back').click();
+  await devices(c);
   await action(a, 'devices');
   await a.locator('[data-action=revoke]').waitFor();
   await a.locator('[data-action=editName]').first().click();
   await a.locator('[data-field=deviceName]').fill('书房电脑');
   await action(a, 'rename');
   await a.locator('.device-name').filter({ hasText: '书房电脑' }).waitFor();
+  await c.locator('.device-name').filter({ hasText: '书房电脑' }).waitFor();
   await snap(a, 'two-devices');
   await a.locator('.back').click();
   await a.locator('[data-field=name]').fill('小桥');
@@ -185,7 +189,13 @@ try {
       path: join(out, 'recovered' + width + '.png'),
     });
   }
-  await tap(c, '生成新找回码');
+  await c.locator('dialog.replacement [value=no]').click();
+  await c.locator('.backup-link').waitFor();
+  await c.reload();
+  await c.locator('.backup-link').waitFor();
+  await snap(c, 'extra-reminder');
+  await c.locator('.backup-link').click();
+  await action(c, 'backup');
   await c.locator('.backup-value').waitFor();
   assert.equal(
     (await (await c.request.get(new URL('/api/hall', base).href)).json())
@@ -205,6 +215,7 @@ try {
   );
   await c.locator('.back').click();
   await c.getByText('回到房间').waitFor();
+  assert.equal(await c.locator('.backup-link').count(), 0);
   await a.getByText('开房间', { exact: true }).waitFor();
   await b.reload();
   await b.locator('.stage').getByText('都撞号了，平局').waitFor();

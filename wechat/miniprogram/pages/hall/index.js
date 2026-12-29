@@ -266,6 +266,23 @@ Page({
   selectShelf(e) {
     this.setData({ shelf: e.currentTarget.dataset.shelf });
   },
+  createHub() {
+    this.open('create');
+  },
+  protectName(leave) {
+    if (
+      this.data.screen !== 'profile' ||
+      !this.dirty ||
+      this.fields.name === this.data.me.name
+    )
+      return false;
+    this.confirm('放弃昵称修改？', '离开后将保留原来的昵称。', () => {
+      this.dirty = false;
+      this.fields = {};
+      leave();
+    });
+    return true;
+  },
   visit(e) {
     if (api.web) api.visit(e.currentTarget.dataset.path);
   },
@@ -273,6 +290,7 @@ Page({
     this.setData({ showStats: !this.data.showStats });
   },
   showRecords(e) {
+    if (this.protectName(() => this.showRecords(e))) return;
     const { filter = '', offset = 0 } = e.currentTarget.dataset;
     return this.load(
       { op: 'records', filter, offset: Number(offset) },
@@ -804,6 +822,7 @@ Page({
   },
   // WXML is shared. Only the browser adapter supplies device sign-in.
   account() {
+    if (this.protectName(() => this.account())) return;
     if (api.web && this.data.accountEnabled) return this.openAccount();
   },
   accountChoice(e) {
@@ -813,12 +832,14 @@ Page({
     this.setData({ roomsExpanded: !this.data.roomsExpanded });
   },
   nav(e) {
+    if (this.protectName(() => this.nav(e))) return;
     if (e.currentTarget.dataset.to === 'friends')
       return this.load({ op: 'friends' }, 'friends');
     if (e.currentTarget.dataset.to === 'search') this.searchGames('');
     this.open(e.currentTarget.dataset.to);
   },
   back() {
+    if (this.protectName(() => this.back())) return;
     if (this.data.busy) return;
     if (this.data.screen === 'room' && this.data.running)
       return this.confirm(
@@ -958,15 +979,14 @@ Page({
         stamp: stamp(),
         ...data,
       });
-    if (
-      room?.seq &&
-      !room.sealed &&
-      room.g.kind !== 'daily' &&
-      room.played.length
-    ) {
+    if (room?.seq && !room.sealed && room.g.kind !== 'daily') {
       return this.confirm(
         '换一个游戏？',
-        '这局还有人没完成，换游戏后本局不计胜负。',
+        room.played.length
+          ? '这局还有人没完成，换游戏后本局不计胜负。'
+          : '还没有人出手。换游戏将进入第 ' +
+              (room.seq + 1) +
+              ' 局，本局不计入战绩。',
         start,
       );
     }
@@ -1357,7 +1377,7 @@ Page({
     this.confirm(
       host ? '解散房间？' : '离开房间？',
       (host
-        ? '解散后，所有人都无法进入，也无法回看这个房间的历史对局。'
+        ? '所有人都将无法进入、回看或从记录复玩。仍可从朋友页发起新邀请。'
         : '离开后，你将无法回看这个房间的历史对局。') +
         '已参加的每日赛会保留。',
       () => this.load({ op: 'leave', id }),
@@ -1637,6 +1657,7 @@ Page({
     );
   },
   reports() {
+    if (this.protectName(() => this.reports())) return;
     if (api.web) api.reports();
   },
   enroll() {

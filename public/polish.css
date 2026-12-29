@@ -567,3 +567,6 @@ body:has(.hall-links) .studio .foot {position:static;border-radius:18px}
  #app .top .hall-links {font-size:16px;gap:32px;font-weight:600}
  #app .top .hall-links .create {font-size:16px;color:#ffda62}
 }
+
+#app:has(.studio,.compose) #room-inbox:not([hidden]) {position:static}
+#app:has(.studio,.compose) #room-inbox .room-alert {box-shadow:none;margin-bottom:6px}

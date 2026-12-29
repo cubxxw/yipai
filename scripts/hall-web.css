@@ -709,3 +709,14 @@ body:has(.decision[open]) {overflow:hidden}
  .shell.web.home .navitem:nth-child(3) {margin-left:auto}
  .shell.web.home .brand {margin-right:16px}
 }
+
+.web.home .navitem.create-desktop {display:none}
+.web.home .navitem.backup-link {color:#ffdc75}
+@media(min-width:920px){
+  .web.home .navitem.create-desktop {display:flex;color:#ffda62}
+  .web.home .create-link {display:none}
+  .web.home .navitem.access {margin-left:24px}
+}
+@media(max-width:1059px){
+  .web .legend .sub.compact {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+}

@@ -177,13 +177,18 @@ const accountPage = {
         return run(action);
     }
   },
-  async deviceAction(op, data) {
+  async deviceAction(op, data, background = false) {
     if (this.data.busy) return;
-    const id = ++this.requestId;
-    this.setData({ busy: true, loginError: '' });
+    const id = background ? this.requestId : ++this.requestId;
+    if (!background) this.setData({ busy: true, loginError: '' });
     try {
       const r = await accountRequest(op, data);
-      if (id !== this.requestId) return;
+      if (
+        id !== this.requestId ||
+        (background &&
+          (this.decision || this.data.accountState?.mode !== 'devices'))
+      )
+        return;
       if (op === 'logout') return restartHall();
       if (op === 'recover') {
         try {
@@ -194,9 +199,11 @@ const accountPage = {
       }
       if (['login', 'recover'].includes(op))
         return restartHall(this.returnAfterLogin);
-      this.fields = {};
-      this.dirty = false;
-      this.setData({ busy: false });
+      if (!background) {
+        this.fields = {};
+        this.dirty = false;
+        this.setData({ busy: false });
+      }
       if (op === 'saved-backup' && this.backTo.at(-1) === 'welcome') {
         this.setData({
           recoverySaved: true,
@@ -231,27 +238,35 @@ const accountPage = {
             day: 'numeric',
             hour: '2-digit',
             minute: '2-digit',
+            second: '2-digit',
           });
         });
       }
+      if (
+        background &&
+        JSON.stringify({ mode: 'devices', ...r }) ===
+          JSON.stringify(this.data.accountState)
+      )
+        return;
       if (op === 'request') r.code = r.code.slice(0, 4) + ' ' + r.code.slice(4);
       this.setData({
         ...(op === 'backup'
           ? { recoverySaved: false, justRecovered: false, needsBackup: true }
           : {}),
-        ...(r.devices && r.backedUp ? { needsBackup: false } : {}),
+        ...(r.devices ? { needsBackup: r.needsBackup } : {}),
         accountState: { mode: r.devices ? 'devices' : op, ...r },
       });
-      wx.pageScrollTo({ scrollTop: 0 });
+      if (!background) wx.pageScrollTo({ scrollTop: 0 });
     } catch (e) {
-      if (id === this.requestId)
+      if (!background && id === this.requestId)
         this.setData({ busy: false, loginError: e.message });
     } finally {
-      this.schedule();
+      if (!background) this.schedule();
     }
   },
   async pollLogin() {
     const s = this.data.accountState;
+    if (s?.mode === 'devices') return this.deviceAction('devices', {}, true);
     if (!s?.request || s.expired) return;
     const id = this.requestId;
     try {
