@@ -1,3 +1,4 @@
+import { tools as wxdir } from './wechat-tools.mjs';
 import { build, stop } from 'esbuild';
 import { chromium } from 'playwright-core';
 import { execFileSync } from 'node:child_process';
@@ -14,9 +15,7 @@ import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 const root = resolve('wechat/miniprogram'),
   out = resolve(process.env.YIPAI_MINI_OUT || 'dist/wechat');
-const wxdir =
-  process.env.WECHAT_COMPILERS ||
-  '/Applications/wechatwebdevtools.app/Contents/Resources/app.asar.unpacked/node_modules/wcc-exec';
+
 const read = (p) => readFileSync(join(root, p), 'utf8');
 const save = (f, v) => writeFileSync(join(out, f), v);
 const png = pathToFileURL(join(root, 'art/race.webp')).href;

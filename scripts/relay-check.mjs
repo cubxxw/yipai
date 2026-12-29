@@ -125,6 +125,7 @@ try {
   assert.match(demo, /不要链接、排程/);
   assert(![id, access, code, '阿夏', url].some((v) => demo.includes(v)));
   await text('连接个人 Agent').click();
+  await text('已有连接码').click();
   await a.locator('[data-field=pin]').fill(code);
   await text('确认连接').click();
 

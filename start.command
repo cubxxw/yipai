@@ -8,7 +8,14 @@ if curl -fsS "$url" 2>/dev/null | grep -q '一拍 ·'; then
   open "$url"
   exit
 fi
-if [[ ! -d node_modules/qrcode ]]; then npm ci --omit=dev; fi
+if [[ ! -f dist/wechat/web/mini.html ]]; then
+  if [[ ! -d node_modules/miniprogram-compiler || ! -d node_modules/esbuild || ! -d node_modules/qrcode ]]; then
+    npm ci --include=dev
+  fi
+  npm run build
+elif [[ ! -d node_modules/qrcode ]]; then
+  npm ci --omit=dev
+fi
 node server.mjs &
 pid=$!
 trap 'kill -TERM "$pid" 2>/dev/null || true' EXIT

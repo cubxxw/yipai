@@ -1,19 +1,56 @@
 // Only included in the browser build. The session secret stays in the HttpOnly
 // cookie. Neither the login number nor a recovery code belongs in a URL.
-function restartHall() {
-  history.replaceState(null, '', location.pathname);
+function restartHall(fragment = '') {
+  history.replaceState(null, '', location.pathname + fragment);
   location.reload();
 }
 function accountRequest(op, data = {}) {
   return rpc({ op, player: session, ...data }, '/api/account');
 }
 const accountPage = {
-  openAccount() {
+  async registerPlayer() {
+    if (this.data.busy || !this.data.guest || !this.data.accountEnabled) return;
+    const name = this.fields.nickname ?? this.data.me.name;
+    if (!name) return this.message('请填写昵称');
+    const id = ++this.requestId;
+    this.setData({ busy: true, error: '' });
+    try {
+      const player = await accountRequest('register', { name });
+      if (this.requestId !== id) return;
+      this.setData({
+        me: { ...this.data.me, name: player.name },
+        busy: false,
+        guest: false,
+      });
+      this.backTo = [];
+      this.open('welcome', false);
+    } catch (e) {
+      if (this.requestId === id) {
+        this.setData({ busy: false });
+        this.message(e.message);
+      }
+    }
+  },
+  restoreHere() {
+    this.open('account');
+    this.returnAfterLogin = '';
+    this.setData({ accountState: { mode: 'restore' }, loginError: '' });
+  },
+  loginHere() {
+    return this.openAccount('request');
+  },
+  openAccount(op = 'devices') {
     if (this.data.busy) return;
-    window.YipaiBrowser.address(null, null, 'account');
+    // Return to a public preview after switching players. No code is copied
+    // from the sign-in form or stored outside the current page.
+    this.returnAfterLogin = ['preview', 'contact', 'agent'].includes(
+      this.data.screen,
+    )
+      ? location.hash
+      : '';
     this.open('account');
     this.setData({ accountState: null, loginError: '' });
-    return this.deviceAction('devices');
+    return this.deviceAction(op);
   },
   accountBack() {
     const { accountState: s, busy } = this.data;
@@ -23,7 +60,6 @@ const accountPage = {
     const prev = this.backTo.pop() || 'home';
     if (prev === 'home') this.home();
     else {
-      window.YipaiBrowser.address(null, null, prev);
       this.open(prev, false);
     }
     this.setData({ accountState: null, loginError: '' });
@@ -101,7 +137,9 @@ const accountPage = {
     try {
       const r = await accountRequest(op, data);
       if (id !== this.requestId) return;
-      if (['logout', 'login', 'recover'].includes(op)) return restartHall();
+      if (op === 'logout') return restartHall();
+      if (['login', 'recover'].includes(op))
+        return restartHall(this.returnAfterLogin);
       this.fields = {};
       this.dirty = false;
       this.setData({ busy: false });

@@ -7,6 +7,10 @@ const titles = {
   friends: '朋友',
   join: '进房间',
   profile: '我的一拍',
+  register: '注册与登录',
+  welcome: '我的一拍',
+  records: '对局记录',
+  create: '创建玩法',
   account: '登录与同步',
   custom: '我出题',
   twist: '加一关',
@@ -46,7 +50,9 @@ const captions = {
   number: '选大数别撞号',
 };
 function people(db, room) {
-  const friends = db.edges.filter((p) => p.status === 'friend');
+  const friends = db.edges
+    .filter((p) => p.status === 'friend')
+    .map((p) => ({ ...p, initial: [...p.name][0] }));
   const seats = room?.team || [];
   const present = seats.map((x) => x.id);
   const peer = opponentFor(room, db.me, db.edges);
@@ -67,6 +73,35 @@ function people(db, room) {
       host: p.id === room.owner,
       ready: (room.played || []).includes(p.id),
       status: db.edges.find((x) => x.id === p.id)?.status || 'add',
+    })),
+  };
+}
+function recordView(records) {
+  if (!records) return null;
+  const names = {
+    clock: '计时',
+    know: '默契',
+    number: '选数',
+    twist: '加一关',
+    exam: '换机考',
+    reel: '返片',
+  };
+  const tabs = [
+    { kind: '', name: '全部', count: records.total },
+    ...records.counts.map((row) => ({ ...row, name: names[row.kind] })),
+  ];
+  return {
+    ...records,
+    tabs,
+    entries: records.entries.map((r) => ({
+      ...r,
+      key: r.id + '-' + r.seq,
+      peers: r.players
+        .filter((x) => !x.me)
+        .map((x) => x.name)
+        .join('、'),
+      date: r.finished ? new Date(r.finished).toLocaleDateString('zh-CN') : '',
+      image: landscapes[r.kind] || r.kind,
     })),
   };
 }
@@ -101,6 +136,9 @@ function shape(db) {
     : null;
   return {
     ...db,
+    initialName: [...db.me.name][0],
+    records: recordView(db.records),
+    pendingCount: db.edges.filter((x) => x.status === 'pending').length,
     invitation,
     recent,
     moreInvites,
@@ -145,6 +183,13 @@ Page({
     feedback: '',
     low: false,
     roomsExpanded: false,
+    shelf: 'all',
+    shelves: [
+      { id: 'all', name: '全部' },
+      { id: 'quick', name: '快玩' },
+      { id: 'duo', name: '双人' },
+      { id: 'week', name: '七天赛' },
+    ],
     picking: null,
     copied: '',
   },
@@ -156,6 +201,7 @@ Page({
     this.fields = {};
     this.backTo = [];
     this.requestId = 0;
+    if (api.web && q?.page) return this.enterHub(q.page);
     if (q?.play && q.play !== 'number') return this.suggest(q.play);
     this.initial = q?.join
       ? { op: 'preview', id: q.join }
@@ -174,6 +220,28 @@ Page({
       if (q?.login && this.data.accountEnabled && this.data.loaded)
         this.account();
     });
+  },
+  enterHub(screen) {
+    this.pinHint = '';
+    this.initial = { op: screen === 'records' ? 'records' : 'home' };
+    return this.load(this.initial, screen);
+  },
+  selectShelf(e) {
+    this.setData({ shelf: e.currentTarget.dataset.shelf });
+  },
+  visit(e) {
+    if (api.web) api.visit(e.currentTarget.dataset.path);
+  },
+  showRecords(e) {
+    const { filter = '', offset = 0 } = e.currentTarget.dataset;
+    return this.load(
+      { op: 'records', filter, offset: Number(offset) },
+      'records',
+    );
+  },
+  expandRecord(e) {
+    const { key } = e.currentTarget.dataset;
+    this.setData({ expanded: this.data.expanded === key ? '' : key });
   },
   async suggest(game) {
     this.initial = { op: 'home' };
@@ -266,6 +334,12 @@ Page({
     const { screen, room, race } = this.data;
     if ((screen === 'race' || screen === 'alerts') && race)
       return { op: 'race', contest: race.g.contest };
+    if (screen === 'records')
+      return {
+        op: 'records',
+        filter: this.data.records.filter,
+        offset: this.data.records.offset,
+      };
     if (screen === 'preview') return this.pendingInvite;
     if (screen === 'contact')
       return { op: 'see-friend', card: this.contactCard };
@@ -311,25 +385,37 @@ Page({
       }
       const stay = screen === 'alerts' && (db.race || db.room)?.daily?.joined;
       if (db.contact) this.contactCard = b.card;
-      const target = db.contact
-        ? 'contact'
-        : db.friendCard
-          ? 'card'
-          : db.trial
-            ? 'trial'
-            : stay
-              ? 'alerts'
-              : db.preview
-                ? 'preview'
-                : db.room
-                  ? screen && ['members', 'invite', 'history'].includes(screen)
-                    ? screen
-                    : 'room'
-                  : db.race
-                    ? 'race'
-                    : screen && ['friends', 'agent', 'profile'].includes(screen)
+      if (screen === 'register' && (!db.guest || !this.data.accountEnabled))
+        screen = 'profile';
+      const target = db.records
+        ? 'records'
+        : db.contact
+          ? 'contact'
+          : db.friendCard
+            ? 'card'
+            : db.trial
+              ? 'trial'
+              : stay
+                ? 'alerts'
+                : db.preview
+                  ? 'preview'
+                  : db.room
+                    ? screen &&
+                      ['members', 'invite', 'history'].includes(screen)
                       ? screen
-                      : 'home';
+                      : 'room'
+                    : db.race
+                      ? 'race'
+                      : screen &&
+                          [
+                            'friends',
+                            'agent',
+                            'profile',
+                            'register',
+                            'create',
+                          ].includes(screen)
+                        ? screen
+                        : 'home';
       const sig = JSON.stringify(db);
       if (silent && sig === this.sig && !this.data.error) return;
       if (db.preview) this.pendingInvite = b;
@@ -341,7 +427,12 @@ Page({
         this.fields = {};
         this.dirty = false;
         this.failed = null;
-        if (target !== this.data.screen) this.backTo = [];
+        if (target !== this.data.screen) {
+          this.backTo =
+            target === 'records' && this.data.screen === 'profile'
+              ? ['profile']
+              : [];
+        }
       }
       const reset =
         target !== this.data.screen || db.room?.seq !== this.data.room?.seq;
@@ -361,6 +452,8 @@ Page({
         friendQR: db.friendQR || '',
         trial: db.trial || null,
         pinHint: '',
+        expanded: '',
+        enteringCode: !reset && !!this.data.enteringCode,
         editingPlan: false,
         showLatest: !reset && this.data.showLatest && !!payload.daily?.latest,
         title: titles[target] || '',
@@ -383,7 +476,7 @@ Page({
         !this.data.clipError
       )
         this.loadMovie();
-      if (reset) wx.pageScrollTo({ scrollTop: 0, duration: 0 });
+      if (reset || db.records) wx.pageScrollTo({ scrollTop: 0, duration: 0 });
       if (api.web)
         api.address(
           db.room?.id,
@@ -423,6 +516,7 @@ Page({
     return this.reload();
   },
   home() {
+    this.pinHint = '';
     this.cancelTimer();
     this.backTo = [];
     this.dirty = false;
@@ -434,14 +528,43 @@ Page({
     this.requestId++;
     this.cancelTimer();
     if (remember) this.backTo.push(this.data.screen);
+    if (
+      api.web &&
+      [
+        'home',
+        'profile',
+        'register',
+        'welcome',
+        'create',
+        'friends',
+        'agent',
+        'account',
+        'preview',
+        'contact',
+      ].includes(screen)
+    )
+      api.address(
+        null,
+        screen === 'preview' ? this.pendingInvite?.code : '',
+        screen,
+        screen === 'contact' ? this.contactCard : this.pendingInvite?.id,
+      );
     this.fields = {};
     this.dirty = false;
     this.failed = null;
+    const pinHint =
+      screen === 'agent' && !this.data.agent ? this.pinHint || '' : '';
+    if (pinHint) {
+      this.fields.pin = pinHint;
+      this.dirty = true;
+    }
     this.setData({
       screen,
       copied: '',
       picking: null,
-      pinHint: '',
+      pinHint,
+      pairPending: !!this.pinHint,
+      enteringCode: false,
       editingPlan: false,
       showLatest: false,
       title: titles[screen] || '',
@@ -468,6 +591,7 @@ Page({
   back() {
     if (this.data.busy) return;
     if (this.data.screen === 'account') return this.accountBack();
+    if (this.data.screen === 'agent') this.pinHint = '';
     if (this.data.screen === 'card')
       return this.load({ op: 'home' }, 'friends');
     if (['contact', 'trial', 'suggestion'].includes(this.data.screen))
@@ -480,8 +604,12 @@ Page({
       });
     }
     if (prev && prev !== 'room') {
-      if (api.web && this.data.screen === 'agent')
-        api.address(null, null, prev);
+      if (prev === 'preview' || prev === 'contact')
+        return this.load(
+          prev === 'preview'
+            ? this.pendingInvite
+            : { op: 'see-friend', card: this.contactCard },
+        );
       return this.open(prev, false);
     }
     if (prev === 'room' && this.data.room)
@@ -511,13 +639,15 @@ Page({
   message(title) {
     wx.showToast({ title, icon: 'none' });
   },
-  create(e) {
+  async create(e) {
     const friend = e.currentTarget.dataset.friend;
-    return this.load({
+    await this.load({
       op: 'create',
       stamp: stamp(),
       friends: friend ? [friend] : [],
     });
+    if (friend && this.data.room?.invited.includes(friend))
+      this.message('已发送站内邀请');
   },
   game(e) {
     const { game, version } = e.currentTarget.dataset;
@@ -874,8 +1004,9 @@ Page({
       () => this.load({ op: 'leave', id }),
     );
   },
-  profile() {
-    return this.load(
+  async profile() {
+    if (this.fields.name === '') return this.message('请填写昵称');
+    await this.load(
       {
         op: 'profile',
         name: this.fields.name || this.data.me.name,
@@ -883,6 +1014,7 @@ Page({
       },
       'profile',
     );
+    if (!this.data.error) this.message('昵称已保存');
   },
   firstNumber(e) {
     if (this.data.picking != null) return;
@@ -923,8 +1055,8 @@ Page({
   friend(e) {
     const { id, action } = e.currentTarget.dataset;
     const del = action === 'remove';
-    const go = () =>
-      this.load(
+    const go = async () => {
+      await this.load(
         {
           op: 'friend',
           id,
@@ -934,8 +1066,23 @@ Page({
         },
         this.data.screen,
       );
-    if (del)
-      return this.confirm('移除这位朋友？', '已经加入的房间不会改变。', go);
+      if (!del && !this.data.error && this.data.screen === 'friends') {
+        const person = this.data.edges.find((x) => x.id === id);
+        if (person?.status === 'friend') this.message('已成为好友');
+      }
+    };
+    if (del) {
+      const edge = this.data.edges.find((x) => x.id === id);
+      return this.confirm(
+        edge?.status === 'sent'
+          ? '撤回好友申请？'
+          : edge?.status === 'pending'
+            ? '忽略好友申请？'
+            : '移除这位朋友？',
+        '已经加入的房间不会改变。',
+        go,
+      );
+    }
     if (!id) {
       const card = /#friend=([a-f\d]{32})$/i.exec(this.fields.friend || '');
       if (card) return this.load({ op: 'see-friend', card: card[1] });
@@ -946,21 +1093,25 @@ Page({
   copy(e) {
     const kind = e.currentTarget.dataset.kind;
     const text =
-      kind === 'friendLink'
-        ? this.cardUrl()
-        : kind === 'skill'
-          ? '请阅读下面的一拍接入说明。\n' +
-            api.origin +
-            '/SKILL.md\n只在已安装一拍工具或可信客户端时执行。先检查连接，需要配对就调用 yipai_connect，把返回的 open 链接单独发一行，等我确认。确认后调用 yipai_discover，推荐一个现在能玩的游戏和下一局的新玩法。没有工具请说明，不能编造连接码或索要密钥。手动输入页如下。\n' +
-            api.origin +
-            '/mini.html#connect'
-          : kind === 'player'
-            ? this.data.me.code
-            : kind === 'site'
-              ? api.origin + '/mini.html'
-              : kind === 'room'
-                ? this.data.room.code
-                : this.url();
+      kind === 'access'
+        ? '请帮我注册或登录一拍。用 yipai_discover 的 destination 获取 register 或 login 入口，把链接发给我，由我确认。如果没有工具，请直接给我这个入口 ' +
+          api.origin +
+          '/mini.html#register 。不要索取登录码或找回码。'
+        : kind === 'friendLink'
+          ? this.cardUrl()
+          : kind === 'skill'
+            ? '请阅读下面的一拍接入说明。\n' +
+              api.origin +
+              '/SKILL.md\n只在已安装一拍工具或可信客户端时执行。先检查连接，需要配对就调用 yipai_connect，把返回的 open 链接单独发一行，等我确认。确认后调用 yipai_discover，推荐一个现在能玩的游戏和下一局的新玩法。没有工具请说明，不能编造连接码或索要密钥。手动输入页如下。\n' +
+              api.origin +
+              '/mini.html#connect'
+            : kind === 'player'
+              ? this.data.me.code
+              : kind === 'site'
+                ? api.origin + '/mini.html'
+                : kind === 'room'
+                  ? this.data.room.code
+                  : this.url();
     const link = !kind || kind === 'friendLink';
     wx.setClipboardData({
       data: text,
@@ -1178,6 +1329,9 @@ Page({
       () => this.competition('track', { on, readOnly }),
     );
   },
+  enterCode() {
+    this.setData({ enteringCode: true });
+  },
   connect() {
     if (!this.fields.pin) return this.message('请填写连接码');
     this.confirm(
@@ -1194,6 +1348,7 @@ Page({
           },
           'agent',
         ).then(() => {
+          if (this.data.agent) this.pinHint = '';
           if (
             this.data.agent &&
             this.backTo[this.backTo.length - 1] === 'alerts'
@@ -1261,7 +1416,7 @@ Page({
     this.confirm(
       on ? '允许查看好友与对局？' : '关闭好友与对局授权？',
       on
-        ? '允许读取好友、房间概况、游戏与作品，推荐玩法并拟邀请。默认每次由你确认。'
+        ? '允许读取好友、房间概况、各玩法局数与作品，推荐玩法并拟邀请。默认每次由你确认。'
         : '将清除待确认邀请和代邀授权。已发邀请及单独授权的每日赛不受影响。',
       () => this.load({ op: 'social', on }, 'agent'),
     );

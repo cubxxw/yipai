@@ -121,6 +121,10 @@ try {
   await action(c, 'logout');
   await c.getByText('开房间', { exact: true }).waitFor();
   await a.reload();
+  // Profile now has a stable URL. Verify the saved name before returning home.
+  await a.waitForSelector('.profile [data-field=name]');
+  assert.equal(await a.locator('[data-field=name]').inputValue(), '小桥');
+  await a.locator('.back').click();
   await a.getByText('回到房间').waitFor();
   console.log('Signed out the second browser. Checking recovery.');
   await devices(a);

@@ -1,3 +1,4 @@
+import { tools } from './wechat-tools.mjs';
 import { build, stop } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { resolve, join } from 'node:path';
@@ -5,9 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 const cwd = resolve('wechat/miniprogram'),
   dest = resolve(process.env.YIPAI_MINI_OUT || 'dist/wechat', 'web');
-const tools =
-  process.env.WECHAT_COMPILERS ||
-  '/Applications/wechatwebdevtools.app/Contents/Resources/app.asar.unpacked/node_modules/wcc-exec';
+
 const route = './pages/hall/index';
 const compile = (tool, ...args) =>
   execFileSync(join(tools, tool), args, {

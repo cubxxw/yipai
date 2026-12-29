@@ -39,7 +39,7 @@
 
 ## 构建与验收
 
-安装依赖后，运行 `npm run mini:web` 生成 `dist/wechat/web/`，其中 `mini.html` 是真实房间大厅，`week.html` 是独立的[步数示例](https://yipai.roamorrow.com/week.html)。HTML 和各自引用的版本脚本需一起部署。用 `node scripts/party-check.mjs` 在临时数据库跑三人接局、换玩法、好友和每日赛。用 `node scripts/mini-web-check.mjs` 检查步数示例，追加 `--live` 可检查线上返回大厅的路径。不能把本机配置、临时预览码、邀请链接或密钥打进发布包。
+安装依赖后，运行 `npm run build` 即可生成网页大厅。需要同时构建步数示例时运行 `npm run mini:web` 生成 `dist/wechat/web/`，其中 `mini.html` 是真实房间大厅，`week.html` 是独立的[步数示例](https://yipai.roamorrow.com/week.html)。HTML 和各自引用的版本脚本需一起部署。用 `node scripts/party-check.mjs` 在临时数据库跑三人接局、换玩法、好友和每日赛。用 `node scripts/mini-web-check.mjs` 检查步数示例，追加 `--live` 可检查线上返回大厅的路径。不能把本机配置、临时预览码、邀请链接或密钥打进发布包。
 
 ## 本机体验
 
@@ -47,7 +47,7 @@
 
 | 要查什么 | 命令或入口 |
 | --- | --- |
-| 模板、样式和脚本 | `npm run mini:build` 使用微信开发者工具附带的 wcc、wcsc 与 esbuild。默认在 macOS 找安装路径，其余环境用 WECHAT_COMPILERS 指向两个官方二进制文件所在目录。需要 Chrome |
+| 模板、样式和脚本 | `npm run mini:build` 使用微信开发者工具附带的 wcc、wcsc 与 esbuild。可用 WECHAT_COMPILERS 指定目录，否则先查 macOS 安装路径，再使用锁定的 miniprogram-compiler 包里的二进制文件。小程序校验需要 Chrome |
 | 离线交互 | `npm run mini:check` 覆盖桌面和四种手机宽度（320 / 375 / 390 / 430 像素）。产物位于 dist/wechat，打开 demo.html。渲染器复用编译后的视图树、样式和 Page，未模拟微信账号或网络授权 |
 | 计分与权限 | `node --test test/wechat.test.mjs` 以虚构数据校验同周双视角、授权、回收、并发与日界线 |
 

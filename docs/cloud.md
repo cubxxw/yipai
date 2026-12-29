@@ -4,7 +4,7 @@
 
 ## 房间大厅
 
-用安装微信开发者工具和 Chrome 的构建机运行 `npm ci`、`npm run mini:web`。把 `dist/wechat/web/` 生成的两份 HTML 和它们各自引用的脚本按原路径打入发布包，服务器还需要 `wechat/package.json` 和 `wechat/miniprogram/utils/week.js`。无需向服务器上传小程序本机项目文件、账号材料或编译器。普通云端首页检测到大厅产物后进入房间，已有带井号的比赛和邀请链接继续走原页面。不含大厅产物的安装保留比赛首页。
+在构建机运行 `npm ci`、`npm run build`。将 `dist/wechat/web/` 下的 `mini.html` 和它引用的版本脚本一起打入发布包，保留目录结构。服务器还需要 `wechat/package.json` 和 `wechat/miniprogram/utils/week.js`。如需额外提供独立的步数示例，安装 Chrome 并执行 `npm run mini:web`，一起带上 `week.html` 和对应脚本。无需向服务器上传小程序本机项目文件、账号材料或编译器。本机和云端在检测到大厅产物后，访问根路径都会进入大厅。`/#/` 和已有的比赛邀请链接仍可使用。不含大厅产物的安装保留比赛首页。
 
 ## 启动
 

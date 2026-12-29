@@ -392,7 +392,11 @@ function mine() {
         ic('star') + '我的 Agent · ' + esc(state.agent?.name || '小拍'),
         'soft full',
       ) +
-      (state.cloud ? b('identity', '换设备与找回身份', 'minor identity') : '') +
+      (document.querySelector('meta[name=yipai-hall]')
+        ? '<a class="minor identity" href="/mini.html#profile">我的一拍 · 登录与房间记录</a>'
+        : state.cloud
+          ? b('identity', '换设备与找回身份', 'minor identity')
+          : '') +
       '<div class="tabs">' +
       tabs
         .map(([k, t]) =>
@@ -1492,7 +1496,9 @@ setInterval(async () => {
 }, 3000);
 if (
   document.querySelector('meta[name=yipai-hall]') &&
-  (!location.hash || location.hash === '#/connect') &&
+  (!location.hash ||
+    (location.hash === '#/connect' &&
+      document.querySelector('meta[name=yipai-hall]').content === 'yes')) &&
   location.pathname === '/'
 )
   location.replace('/mini.html' + (location.hash ? '#connect' : ''));
