@@ -180,13 +180,19 @@ const accountPage = {
   async deviceAction(op, data, background = false) {
     if (this.data.busy) return;
     const id = background ? this.requestId : ++this.requestId;
+    const previous = this.data.accountState;
     if (!background) this.setData({ busy: true, loginError: '' });
     try {
       const r = await accountRequest(op, data);
       if (
         id !== this.requestId ||
-        (background &&
-          (this.decision || this.data.accountState?.mode !== 'devices'))
+        (background && (this.decision || previous !== this.data.accountState))
+      )
+        return;
+      const checkingApproval = background && previous?.mode === 'approve';
+      if (
+        checkingApproval &&
+        r.pending.some((item) => item.id === previous.approval)
       )
         return;
       if (op === 'logout') return restartHall();
@@ -262,7 +268,9 @@ const accountPage = {
           : {}),
         accountState: { mode: r.devices ? 'devices' : op, ...r },
       });
-      if (!background) wx.pageScrollTo({ scrollTop: 0 });
+      if (checkingApproval || (op === 'withdraw' && !r.withdrawn))
+        this.message('请求已结束。已登录的设备可以在这里移除。');
+      if (!background || checkingApproval) wx.pageScrollTo({ scrollTop: 0 });
     } catch (e) {
       if (!background && id === this.requestId)
         this.setData({ busy: false, loginError: e.message });
@@ -272,7 +280,8 @@ const accountPage = {
   },
   async pollLogin() {
     const s = this.data.accountState;
-    if (s?.mode === 'devices') return this.deviceAction('devices', {}, true);
+    if (s?.mode === 'devices' || s?.mode === 'approve')
+      return this.deviceAction('devices', {}, true);
     if (!s?.request || s.expired) return;
     const id = this.requestId;
     try {

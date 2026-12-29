@@ -191,11 +191,14 @@ test('device login keeps two sessions in sync, preserves opponents, and recovery
     const req = { request: pending.request };
     await before('login', req, 403);
     await rival('status', req, 410);
-    await owner('approve', { code: pending.code });
+    const grant = await owner('approve', { code: pending.code });
     await rival('approve', { code: pending.code }, 403);
     assert.equal((await before('status', req)).name, host.name);
     const r = await before('login', req);
     assert.deepEqual(r, {});
+    const lateWithdrawal = await owner('withdraw', { id: grant.approval });
+    assert.equal(lateWithdrawal.withdrawn, false);
+    assert.equal(lateWithdrawal.devices.length, 2);
     const linked = account(c, host.id);
     await linked('login', req, 410);
     await c('hall', { op: 'profile', name: '旧页面', avatar: 1 }, 409, {
@@ -269,7 +272,7 @@ test('login approvals expire, cancel, stay bound to one browser and require same
     await owner('approve', { code: withdrawn.code });
     const pending = (await owner('devices')).pending;
     assert.equal(pending.length, 1);
-    await owner('withdraw', { id: pending[0].id });
+    assert.ok((await owner('withdraw', { id: pending[0].id })).withdrawn);
     await receiver('login', { request: withdrawn.request }, 410);
     const y = await receiver('request');
     await owner('approve', { code: y.code });

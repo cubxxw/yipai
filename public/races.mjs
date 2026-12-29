@@ -346,7 +346,10 @@ export function racePage(state, r) {
   return (
     '<div class="raceSection">' +
     link('', '‹ 全部比赛', 'minor') +
+    '<div class="row">' +
+    link('reports', '战报', 'minor') +
     b('race-options', ic('menu'), 'iconBtn', '比赛设置') +
+    '</div>' +
     '</div>' +
     banner(
       '<small>' +
@@ -471,7 +474,10 @@ function weeklyPage(state, r) {
   return (
     '<div class="raceSection">' +
     link('', '‹ 全部比赛', 'minor') +
+    '<div class="row">' +
+    link('reports', '战报', 'minor') +
     b('race-options', ic('menu'), 'iconBtn', '比赛设置') +
+    '</div>' +
     '</div>' +
     banner(
       '<small>' +

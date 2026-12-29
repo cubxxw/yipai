@@ -117,8 +117,11 @@ try {
   await c.locator('.back').click();
   await c.locator('.back').click();
   await devices(c);
-  await action(a, 'devices');
   await a.locator('[data-action=revoke]').waitFor();
+  assert.equal(await a.locator('[data-action=withdraw]').count(), 0);
+  console.log(
+    'PASS original device replaced the pending approval with the active session',
+  );
   await a.locator('[data-action=editName]').first().click();
   await a.locator('[data-field=deviceName]').fill('书房电脑');
   await action(a, 'rename');
