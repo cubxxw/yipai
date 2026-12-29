@@ -720,3 +720,24 @@ body:has(.decision[open]) {overflow:hidden}
 @media(max-width:1059px){
   .web .legend .sub.compact {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
 }
+
+.web.alerts .plan-rows input[type='time'] {
+  flex: 0 0 152px;
+  width: 152px;
+  min-width: 0;
+  padding-inline: 7px;
+  height: 44px;
+  color-scheme: dark;
+  line-height: normal;
+}
+.web.alerts .plan-toggle { gap: 8px; }
+@media (max-width: 355px) {
+  .web.alerts .plan-rows input[type='time'] { flex-basis: 138px; width: 138px; font-size: 15px; padding-inline: 4px; }
+  .web.alerts .plan-toggle {gap:5px}
+  .web.alerts .plan-rows .line {gap:6px}
+}
+@media (max-width: 559px) {
+  .web .game.remix .legend {width:100%;overflow-wrap:anywhere}
+  .web .game.remix .legend .name {text-wrap:balance}
+  .web .game.remix .legend .sub.compact {white-space:normal;overflow:visible;text-wrap:balance}
+}

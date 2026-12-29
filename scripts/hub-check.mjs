@@ -246,6 +246,42 @@ try {
   await click(p, '.option:last-child');
   await b.waitForSelector('.friends .notice-invite');
   await check(b, 'friends', 'inbox');
+  const secondRoom = await p.request.post(origin + '/api/hall', {
+    headers: { origin },
+    data: {
+      op: 'create',
+      stamp: crypto.randomUUID(),
+      game: 'clock',
+      friends: [peer.me.id],
+    },
+  });
+  assert(secondRoom.ok());
+  const extra = (await secondRoom.json()).room;
+  const notices = b.locator('.friends .notice-invite');
+  await notices.nth(1).waitFor();
+  assert.equal(await notices.count(), 2);
+  await check(b, 'friends', 'extra-inbox');
+  const later = notices.filter({
+    has: b.locator('[data-id="' + extra.id + '"]'),
+  });
+  await later.getByText('忽略', { exact: true }).click();
+  await later.waitFor({ state: 'detached' });
+  assert.equal(await notices.count(), 1);
+  const reinvite = await p.request.post(origin + '/api/hall', {
+    headers: { origin },
+    data: { op: 'invite', id: extra.id, friends: [peer.me.id] },
+  });
+  assert(reinvite.ok());
+  await later.getByText('加入房间', { exact: true }).click();
+  await b.locator('.timing').waitFor();
+  assert(
+    (
+      await p.request.post(origin + '/api/hall', {
+        headers: { origin },
+        data: { op: 'leave', id: extra.id },
+      })
+    ).ok(),
+  );
   await b.goto(origin + '/#/quick');
   const banner = b.locator('#room-inbox [data-join]');
   await banner.waitFor();

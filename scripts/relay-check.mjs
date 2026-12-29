@@ -187,8 +187,36 @@ try {
     .getByText(/再走 15 分钟/)
     .first()
     .waitFor();
+  await a.locator('.heading').getByText('北京时间', { exact: true }).waitFor();
+  for (const width of [320, 390]) {
+    await a.setViewportSize({ width, height: 844 });
+    const fields = await a
+      .locator('.plan-rows input[type=time]')
+      .evaluateAll((nodes) =>
+        nodes.map((n) => n.getBoundingClientRect().width),
+      );
+    assert(
+      fields.length && fields.every((w) => w >= (width === 320 ? 136 : 148)),
+      JSON.stringify(fields),
+    );
+    await screen('time-' + width);
+  }
   await a.locator('[data-field=progressAt]').fill('20:15');
+  let locked = false;
+  const checkSaving = async (route) => {
+    if (route.request().postDataJSON()?.op === 'plans') {
+      locked =
+        (await a.locator('[data-field=progressAt]').isDisabled()) &&
+        (await a.locator('.plan-toggle').first().isDisabled());
+    }
+    await route.continue();
+  };
+  await a.route('**/api/hall', checkSaving);
   await text('保存战报时间').click();
+  await a.getByText('战报时间已保存', { exact: true }).waitFor();
+  await a.unroute('**/api/hall', checkSaving);
+  assert(locked, 'the schedule must be locked until the write finishes');
+  assert(await a.locator('[data-field=progressAt]').isEnabled());
   await a.getByText(/20:15/).first().waitFor();
   await screen('schedule');
   assert.equal(
