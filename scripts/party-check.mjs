@@ -153,7 +153,31 @@ try {
     ['b', '爬山'],
   ])
     await a.fill('[data-field="' + f + '"]', t);
+  // A room can reopen while its host is still entering a custom question.
+  const conflict = async (route) => {
+    if (route.request().postDataJSON()?.op === 'next')
+      return route.fulfill({
+        status: 409,
+        json: { error: '这局还在进行，请先回房间' },
+      });
+    return route.continue();
+  };
+  await a.route('**/api/hall', conflict);
   await tap(a, '.custom .primary');
+  await a.getByText('另开一间房？').waitFor();
+  await tap(a, 'dialog [value=no]');
+  await a.unroute('**/api/hall', conflict);
+  assert.equal(await a.inputValue('[data-field=question]'), '下一站，去哪里？');
+  assert.equal(await a.inputValue('[data-field=b]'), '爬山');
+  assert.deepEqual(errors.splice(0), [[409, '/api/hall']]);
+  const nextRequest = a.waitForRequest(
+    (r) =>
+      r.url().endsWith('/api/hall') &&
+      r.method() === 'POST' &&
+      r.postDataJSON()?.op === 'next',
+  );
+  await tap(a, '.custom .primary');
+  assert.equal((await nextRequest).postDataJSON().replay, true);
   await tap(a, '.option');
   await wait(b, '.option');
   await snap(b, 'question');

@@ -64,7 +64,12 @@ try {
     assert.equal(await p.locator('.tile').count(), 4);
     await shot(p, name);
   }
+  const hub =
+    (await a.locator('.create').getAttribute('href')) === '/mini.html#create';
   await a.locator('.create').click();
+  if (hub) await a.locator('[data-path=studio]').click();
+  await visible(a, '.form');
+  await act(a, 'smart');
   await visible(a, '#idea');
   await shot(a, 'composer');
   if (process.env.LIVE) {
@@ -100,7 +105,10 @@ try {
     await visible(a, '.cards');
     await shot(a, 'custom');
     await a.locator('.card').last().click();
+    await visible(a, '.player .receipt');
+    const published = a.waitForResponse((r) => r.url() === url + '/api/save');
     await act(a, 'publish');
+    assert.equal((await published).ok(), true);
     await visible(a, '.tile');
     await go(b, 'community', '.tile');
     await b.locator('.tile').first().click();
@@ -155,6 +163,7 @@ try {
       if (k === 'number') await a.locator(t).first().click();
       if (k === 'story') await a.locator('[data-choice]').first().click();
       if (k === 'clock') {
+        await a.locator(t).click();
         await a.locator(t).click({ delay: 330 });
       }
       if (k === 'fire') {
@@ -206,7 +215,32 @@ try {
       }
       console.log(k, 'OK');
     }
-    await go(a, 'studio', '#idea');
+    // Finishing B in the background must not retarget A's editor or publish B.
+    const boot = async () => (await a.request.get(url + '/api/boot')).json();
+    const prior = (await boot()).mine.find((g) => g.draft.title === '想得一样');
+    const background = await a.request.post(url + '/api/compose', {
+      headers: { origin: url },
+      data: { idea: '生成另一份草稿' },
+    });
+    assert.equal(background.ok(), true);
+    const result = (await boot()).job;
+    assert.equal(result.state, 'ready');
+    await go(a, 'edit/' + prior.id, '.form');
+    await a.getByText(/已保存到「我的创作」/).waitFor();
+    assert.equal(await a.inputValue('#title'), '想得一样');
+    await a.fill('#title', '只修改这份');
+    await act(a, 'publish');
+    await visible(a, '.tile');
+    const saved = (await boot()).mine;
+    assert.equal(
+      saved.find((g) => g.id === prior.id).draft.title,
+      '只修改这份',
+    );
+    const separate = saved.find((g) => g.id === result.id);
+    assert.equal(separate.draft.title, '两张车票');
+    assert.equal(separate.published, false);
+    await go(a, 'studio', '.form');
+    await act(a, 'smart');
     await a.fill('#idea', '试试夜车');
     await act(a, 'compose');
     await visible(a, '.stage');

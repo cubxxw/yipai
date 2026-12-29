@@ -1,3 +1,4 @@
+import { acceptTestDecisions } from './test-consent.mjs';
 // A phone-size guest plays against a desktop player, then a new browser
 // signs in as the desktop player. Only temporary test data in a disposable Chrome profile.
 import { chromium } from 'playwright-core';
@@ -32,6 +33,7 @@ async function page(width, height, persist = false) {
   } else p = await browser.newPage(options);
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('dialog', (d) => d.accept());
+  await acceptTestDecisions(p);
   p.setDefaultTimeout(10000);
   return p;
 }
@@ -60,6 +62,7 @@ try {
   await a.goto(base + '#connect');
   await tap(a, '去大厅玩一局');
   await a.locator('[data-game=number]').click();
+  await a.locator('.suggestion .primary').click();
   await a.locator('[data-to=invite]').first().click();
   const invite = await a.locator('.code').innerText();
   await a.locator('.back').click();
@@ -99,7 +102,11 @@ try {
   await action(c, 'login');
   await c.getByText('回到房间').waitFor();
   console.log('Login complete. Restarting the temporary Chrome profile.');
+  // Navigate away to stop polling. Closing the last page separately can race
+  // Chrome's persistent-context shutdown before Playwright receives the event.
+  await c.goto('about:blank');
   await savedProfile.close();
+  console.log('Temporary profile closed.');
   c = await page(390, 844, true);
   await c.goto(base);
   console.log('Browser relaunched. Checking the original room.');
@@ -107,17 +114,26 @@ try {
   await c.locator('.stage').getByText('都撞号了，平局').waitFor();
   await c.getByText(/此前的对局/).click();
   await c.getByText('第 1 局 · 别撞号').waitFor();
-  await action(a, 'devices');
+  await c.locator('.back').click();
+  await c.locator('.back').click();
+  await devices(c);
   await a.locator('[data-action=revoke]').waitFor();
+  assert.equal(await a.locator('[data-action=withdraw]').count(), 0);
+  console.log(
+    'PASS original device replaced the pending approval with the active session',
+  );
+  await a.locator('[data-action=editName]').first().click();
+  await a.locator('[data-field=deviceName]').fill('书房电脑');
+  await action(a, 'rename');
+  await a.locator('.device-name').filter({ hasText: '书房电脑' }).waitFor();
+  await c.locator('.device-name').filter({ hasText: '书房电脑' }).waitFor();
   await snap(a, 'two-devices');
   await a.locator('.back').click();
   await a.locator('[data-field=name]').fill('小桥');
   await tap(a, '保存');
   await a.getByText(/好友码/).waitFor();
-  await c.locator('.back').click();
-  await c.locator('.back').click();
-  await devices(c);
   await c.getByText('小桥', { exact: true }).waitFor();
+  console.log('PASS live device and player rename without navigation');
   await action(c, 'logout');
   await c.getByText('开房间', { exact: true }).waitFor();
   await a.reload();
@@ -139,7 +155,68 @@ try {
   assert.equal(await field.getAttribute('type'), 'password');
   await field.fill(backup);
   await action(c, 'recover');
+  const replace = c.locator('dialog.replacement[open] button[value=yes]');
+  await replace.waitFor();
+  assert.equal(
+    (await (await c.request.get(new URL('/api/hall', base).href)).json())
+      .needsBackup,
+    true,
+  );
+  for (const [width, height] of [
+    [320, 640],
+    [1280, 800],
+    [390, 844],
+  ]) {
+    await c.setViewportSize({ width, height });
+    assert.ok(
+      await replace.evaluate((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return (
+          top >= 0 &&
+          top + height <= innerHeight &&
+          left >= 0 &&
+          left + width <= innerWidth &&
+          document.elementFromPoint(left + width / 2, top + height / 2) === el
+        );
+      }),
+    );
+    await c.screenshot({
+      animations: 'disabled',
+      mask: [
+        c.locator(
+          '.self-code,.code,.login-number,.backup-value,[data-field=pin],.pass-qr,.friends .heading .with-icon',
+        ),
+      ],
+      path: join(out, 'recovered' + width + '.png'),
+    });
+  }
+  await c.locator('dialog.replacement [value=no]').click();
+  await c.locator('.backup-link').waitFor();
+  await c.reload();
+  await c.locator('.backup-link').waitFor();
+  await snap(c, 'extra-reminder');
+  await c.locator('.backup-link').click();
+  await action(c, 'backup');
+  await c.locator('.backup-value').waitFor();
+  assert.equal(
+    (await (await c.request.get(new URL('/api/hall', base).href)).json())
+      .needsBackup,
+    true,
+  );
+  assert(
+    (await c.locator('.backup-value').textContent()) !== backup,
+    'recovery code must rotate',
+  );
+  await action(c, 'devices');
+  await c.locator('[data-action=backup]').waitFor();
+  assert.equal(
+    (await (await c.request.get(new URL('/api/hall', base).href)).json())
+      .needsBackup,
+    false,
+  );
+  await c.locator('.back').click();
   await c.getByText('回到房间').waitFor();
+  assert.equal(await c.locator('.backup-link').count(), 0);
   await a.getByText('开房间', { exact: true }).waitFor();
   await b.reload();
   await b.locator('.stage').getByText('都撞号了，平局').waitFor();

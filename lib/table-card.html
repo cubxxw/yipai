@@ -43,7 +43,7 @@ function show(s){
  if(s.phase==='left'){closed=true;title('已退出');refresh.hidden=true;return}
  if(s.phase==='result'){
   title(s.result);
-  line('第 '+s.seq+' 局 · '+(s.difference||'撞号了，双方各得 0 分'));
+  line('第 '+(s.roundNumber||s.seq)+' 局 · '+(s.difference||'撞号了，双方各得 0 分'));
   const panel=row();
   s.scores.forEach(p=>{const cell=tag(panel,'div',p.name,'score'+(p.mine?' own':''));tag(cell,'strong',p.score);tag(cell,'span',p.pick)});
   if(s.friend==='pending'){
@@ -55,7 +55,7 @@ function show(s){
   if(s.host)btn(board,'再来一局',()=>act('next'),'gold');else line('等房主开下一局，这张卡会自动更新。')
  }else if(s.phase==='waiting'){
   title(s.invite?'等朋友来接局':'等对方出牌');
-  line('第 '+s.seq+' 局 · 已出牌，揭晓前对方看不到你的牌。');
+  line('第 '+(s.roundNumber||s.seq)+' 局 · 已出牌，揭晓前对方看不到你的牌。');
   if(s.invite){
    btn(board,'复制邀请给 Muse',()=>copyInvite(s.invite),'gold');
    line('粘贴到自己的 Muse 私聊，确认发给谁。');
@@ -66,7 +66,7 @@ function show(s){
    });check.style.background='transparent';check.style.border='none';check.style.color='#c0cce5';check.style.fontSize='13px'
   }
  }else{
-  title(s.phase==='join'?s.peer+' 邀你玩':s.phase==='start'?'你押哪个数？':'第 '+s.seq+' 局 · 轮到你');
+  title(s.phase==='join'?s.peer+' 邀你玩':s.phase==='start'?'你押哪个数？':'第 '+(s.roundNumber||s.seq)+' 局 · 轮到你');
   line('只有独选才得分，撞号都得 0 分。');
   const r=row();s.choices.forEach(v=>{const b=btn(r,String(v),()=>act('pick',v),'pick');b.setAttribute('aria-label','选 '+v+(s.phase==='join'?' 并加入':''))});
   line(s.phase==='join'?'点牌即加入，选好不能改。':s.phase==='start'?'点牌开局，选好不能改。':'选好不能改。');

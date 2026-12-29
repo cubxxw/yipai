@@ -216,6 +216,23 @@ page {
   font-size: 16px;
   font-weight: 600;
 }
+.first-play {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.try-link {
+  min-height: 44px;
+  margin: -10px 0;
+  padding: 0 5px;
+  color: #ffdf79;
+  font-size: inherit;
+  font-weight: 650;
+  line-height: 44px;
+  text-shadow: 0 1px 4px #06102f, 0 1px 7px #06102f;
+}
+.practice-art .h1 { font-variant-numeric: tabular-nums; }
+.practice .timing { min-height: 76px; }
 .actions {
   width: 100%;
   margin-top: 116rpx;
@@ -1322,6 +1339,10 @@ input {
 .hub-row { min-height: 82px; gap: 18px; }
 .hub-row .icon { width: 23px; height: 23px; }
 .results-cover { margin-bottom: 10px; }
+.record-mate { font-size: 16px; margin: 16px 0 4px; }
+.breakdown .pages { gap: 8px; }
+.breakdown .pages .text { font-size: 14px; padding-inline: 0; }
+.breakdown .rewind { filter: brightness(0) invert(1); }
 .stats {
   font-size: 14px;
   font-weight: 550;
@@ -1356,3 +1377,56 @@ input {
 .register .primary, .welcome .primary { margin-bottom: 10px; }
 .register .pages { justify-content: space-between; margin-top: 10px; }
 .register .pages .text { padding: 0; font-size: 14px; }
+
+.notice-invite {display:flex;align-items:center;gap:10px;background:#1c3358;padding:10px 14px;border:1px solid #49648a;border-radius:16px;margin:10px 0 16px}
+.notice-invite .text {margin:0;padding:0;min-width:44px}
+.connection {margin:8px 0;color:#ffdb85;font-size:14px}
+.field-note {color:#ffb9aa;margin:6px 0;font-size:14px}
+
+.duel-tally {margin:18px 0 12px}
+.duel-tally .line {min-height:0;padding:0 0 6px;border:0;font-weight:650}
+
+.shelf-tools, .search-button {display:flex;align-items:center;justify-content:center}
+.search-button {width:44px;min-height:44px;padding:0;color:#d3def6}
+.magnifier {position:relative;width:15px;height:15px;border:2px solid currentColor;border-radius:50%;margin:-3px 3px 0 0}
+.magnifier::after {content:"";position:absolute;background:currentColor;width:7px;height:2px;right:-6px;bottom:-3px;transform:rotate(45deg);border-radius:1px}
+.search-line .log-thumb {width:50px;height:50px;border-radius:12px;flex-shrink:0}
+.shelf-tools .create-link {gap:0}
+.shelf-tools .plus {margin-right:5px}
+@media (max-width:420px) {
+ .home .segments {gap:4px}
+ .home .segments button {font-size:14px}
+ .shelf-tools .create-link text {display:none}
+ .shelf-tools .create-link {padding:0; min-width:44px}
+}
+@media (max-width:359px) {
+ .home .segments {gap:0}
+ .shelf-bar {gap:0}
+ .shelf-bar .create-link {gap:0}
+ .shelf-tools .plus {margin-right:3px}
+}
+
+.rematch-ask {margin:10px auto 0;color:#ffdb76;min-height:44px}
+
+.friend-item { flex-wrap:wrap; }
+.friend-summary { min-height:48px;display:flex;align-items:center;text-align:left;gap:10px;min-width:0;white-space:normal;word-break:break-all; }
+.friend-summary .peer-score {display:flex; flex-wrap:wrap;word-break:keep-all;line-height:1.55;}
+.friend-panel {width:100%;padding:16px;background:#152644;border-radius:16px;}
+.friend-panel .danger {margin-top:8px}
+
+.proposal-options {flex-wrap:wrap;justify-content:center;margin-top:12px}
+.proposal-options .pill[aria-pressed="true"] {background:#ffda62;color:#101b32}
+.elapsed {font-variant-numeric:tabular-nums;min-width:6ch;text-align:center;margin-left:8px}
+.suggest-switch {text-align:center;margin:0 auto 16px}
+.suggest-switch .proposal-options,.next-round .proposal-options {justify-content:center;flex-wrap:wrap}
+
+/* Keep full rows of three, then balance the final four or two cards. */
+.deck.flow-deck {grid-template-columns:repeat(6,minmax(0,1fr))}
+.flow-deck .game {grid-column:span 2}
+.flow-deck .game.flow-pair {grid-column:span 3}
+
+.suggestion-art .edition {font-size:17px;color:#ffdd83;white-space:nowrap;font-weight:600}
+
+.reinvite {margin:22px auto 10px}
+.replayers {justify-content:center;flex-wrap:wrap;margin:10px 0}
+.replayers .pill {max-width:100%;min-height:44px;overflow-wrap:anywhere}

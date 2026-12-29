@@ -1,3 +1,4 @@
+import { acceptTestDecisions } from './test-consent.mjs';
 // Two fresh browser profiles. Only the two temporary players interact, even
 // with --live. No screenshots of codes, links, account panels or QR images.
 import assert from 'node:assert/strict';
@@ -27,6 +28,7 @@ async function player(name, width, height) {
   p.setDefaultTimeout(30000);
   p.on('pageerror', (err) => errors.push(err.name));
   p.on('dialog', (d) => d.accept());
+  await acceptTestDecisions(p);
   await p.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
       value: {

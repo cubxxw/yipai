@@ -110,7 +110,10 @@ test('Cloud invite is reusable, opt-in, revocable and persists through a restart
     assert.equal((await agent()).competitions[0].today.board[0].id, me.id);
     await a('unpair', {});
     await a('agent/v1/arena', {}, 403, { authorization: 'Bearer ' + token });
-    const { code } = await a('recovery', {});
+    const { code, receipt } = await a('recovery', {});
+    assert.ok((await a('hall')).needsBackup);
+    await a('account', { op: 'saved-backup', player: me.id, receipt });
+    assert.equal((await a('hall')).needsBackup, false);
     server.close();
     server = launch();
     await server.start();
@@ -188,11 +191,14 @@ test('device login keeps two sessions in sync, preserves opponents, and recovery
     const req = { request: pending.request };
     await before('login', req, 403);
     await rival('status', req, 410);
-    await owner('approve', { code: pending.code });
+    const grant = await owner('approve', { code: pending.code });
     await rival('approve', { code: pending.code }, 403);
     assert.equal((await before('status', req)).name, host.name);
     const r = await before('login', req);
     assert.deepEqual(r, {});
+    const lateWithdrawal = await owner('withdraw', { id: grant.approval });
+    assert.equal(lateWithdrawal.withdrawn, false);
+    assert.equal(lateWithdrawal.devices.length, 2);
     const linked = account(c, host.id);
     await linked('login', req, 410);
     await c('hall', { op: 'profile', name: '旧页面', avatar: 1 }, 409, {
@@ -266,7 +272,7 @@ test('login approvals expire, cancel, stay bound to one browser and require same
     await owner('approve', { code: withdrawn.code });
     const pending = (await owner('devices')).pending;
     assert.equal(pending.length, 1);
-    await owner('withdraw', { id: pending[0].id });
+    assert.ok((await owner('withdraw', { id: pending[0].id })).withdrawn);
     await receiver('login', { request: withdrawn.request }, 410);
     const y = await receiver('request');
     await owner('approve', { code: y.code });
@@ -313,13 +319,38 @@ test('a pre-upgrade player keeps their records and can retire the original brows
       headers,
     );
     assert.equal(devices.devices.length, 1);
+    const rename = {
+      op: 'rename-device',
+      player: 'original',
+      name: '我的电脑',
+    };
+    await a('account', { ...rename, id: 'unknown' }, 404, headers);
+    const renamed = await a(
+      'account',
+      { ...rename, id: devices.devices[0].id },
+      200,
+      headers,
+    );
+    assert.equal(renamed.devices[0].label, rename.name);
+    assert.equal(renamed.devices[0].device, devices.devices[0].device);
     const check = new DatabaseSync(file, { readOnly: true });
     assert.equal(check.prepare('SELECT token FROM people').get().token, null);
     assert.ok(
       check.prepare('SELECT 1 FROM player_sessions WHERE digest=?').get(digest),
     );
     check.close();
-    await a('account', { op: 'backup', player: 'original' }, 200, headers);
+    const step = (op, extra = {}, status = 200) =>
+      a('account', { op, player: 'original', ...extra }, status, headers);
+    const first = await step('backup');
+    assert.ok((await step('devices')).pendingBackup);
+    await step('logout', {}, 400);
+    const second = await step('backup');
+    await step('saved-backup', { receipt: first.receipt }, 409);
+    await step('logout', {}, 400);
+    for (let i = 0; i < 2; i++) {
+      const result = await step('saved-backup', { receipt: second.receipt });
+      assert.ok(result.backedUp && !result.pendingBackup);
+    }
     await a('account', { op: 'logout', player: 'original' }, 200, headers);
     const visitor = await a('hall', undefined, 200, headers);
     assert.ok(visitor.sessionExpired && visitor.me.id !== 'original');

@@ -1,3 +1,4 @@
+import { acceptTestDecisions } from './test-consent.mjs';
 // UI + actual stdio MCP + local database, with an isolated agent directory.
 // No real recipients, live health data, external chat or persistent schedule.
 import assert from 'node:assert/strict';
@@ -37,6 +38,7 @@ const out = process.env.YIPAI_RELAY_SHOTS || 'shots/relay';
 mkdirSync(out, { recursive: true });
 a.setDefaultTimeout(16000);
 a.on('dialog', (d) => d.accept());
+await acceptTestDecisions(a);
 const errors = [];
 a.on('pageerror', (e) => errors.push(e.message));
 const screen = async (name) => {
@@ -295,8 +297,12 @@ try {
   const draft = await call('draft', { definition });
   assert.equal(draft.open, url + '/#/edit/' + draft.id);
   await a.goto(draft.open);
-  await status('试玩草稿');
-  await text('自己改规则').click();
+  // The editor opens directly on hosts without a local composer.
+  await a.locator('#title,[data-a=manual]').first().waitFor();
+  if (await a.locator('[data-a=manual]').count()) {
+    await status('试玩草稿');
+    await text('自己改规则').click();
+  }
   await status('编辑玩法');
   assert.equal(await a.locator('#title').inputValue(), definition.title);
   await b.goto(draft.open);

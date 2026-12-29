@@ -30,6 +30,7 @@ async function raceHome(p) {
     await p.locator('.navitem[data-to=profile]').click();
     await p.getByText('对局记录', { exact: true }).click();
     await p.locator('[data-path=weeks]').click();
+    await p.getByText('进入比赛大厅', { exact: true }).click();
   }
 }
 async function player(name, n) {
@@ -139,7 +140,10 @@ try {
   server.tick();
   now = new Date(2026, 10, 9, 8, 5);
   server.tick();
-  await a.waitForSelector('.past');
+  // Each independent browser must observe the simulated date change before entering today's value.
+  await Promise.all(
+    [a, b, c].map((p) => p.waitForSelector('[data-a="race-log:2026-11-09"]')),
+  );
   await snap(a, 'next');
   await a.locator('.past summary').first().click();
   await a.locator('.past button').first().click();
@@ -158,10 +162,22 @@ try {
   await a.locator('a[href="#/reports"]').first().click();
   await a.getByText(/已更正/).waitFor();
   await snap(a, 'reports');
+  await a.locator('main a[href="/mini.html#profile"]').waitFor();
+  assert(!(await a.locator('main').innerText()).includes('Asia/Shanghai'));
+  await a.locator('main a[href^="#/race/"]').first().click();
+  await act(a, 'race-plan');
+  await a.locator('#progressAt').fill('18:25');
+  await act(a, 'race-save');
+  await a.getByText(/18:25 今日进度/).waitFor();
+  await a
+    .locator('a[href="#/reports"]')
+    .filter({ hasText: '我的战报' })
+    .click();
+  await a.getByText(/已更正/).waitFor();
   await raceHome(a);
   await a.locator('.activeRace').waitFor();
   await snap(a, 'active');
-  await a.locator('.create').click();
+  await a.locator('[data-a="race-new:custom"]').click();
   await a.fill('#contestTitle', '每天跳绳');
   await a.fill('#contestUnit', '次');
   await snap(a, 'create');

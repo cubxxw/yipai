@@ -1,3 +1,4 @@
+import { acceptTestDecisions } from './test-consent.mjs';
 // Local, isolated friends only. No messaging services and no private Agent configuration.
 import { chromium } from 'playwright-core';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -41,6 +42,7 @@ async function setup(name, width) {
   });
   p.setDefaultTimeout(10500);
   p.on('dialog', (d) => d.accept());
+  await acceptTestDecisions(p);
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('response', (r) => {
     if (r.status() >= 400) errors.push([r.status(), new URL(r.url()).pathname]);
@@ -150,6 +152,13 @@ try {
   assert.equal(receipt.state, 'sent');
   assert.deepEqual(receipt, await a.call('invite', req));
   assert.equal((await b.hall({ op: 'home' })).invites.length, 1);
+  await a.p.locator('.sent-toggle').click();
+  await a.p
+    .locator('.sent-invite')
+    .filter({ hasText: '未加入' })
+    .first()
+    .waitFor();
+  await snap(a.p, '06-receipts');
   await click(a.p, '撤销代邀');
   await a.p.getByText('允许代邀', { exact: true }).waitFor();
   const final = await a.call('invite', {

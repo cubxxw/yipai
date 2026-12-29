@@ -132,12 +132,34 @@ test('authoring, immutable snapshot, retry, hide, restart', async () => {
   const { id } = await a.request('save', { definition: v1, base: 'number' });
   assert.ok(!(await b.boot()).list.some((g) => g.id === id));
   const g = await a.request('save', { id, definition: v1, publish: true });
+  const published = (await a.boot()).mine.find((x) => x.id === id);
+  await a.request('delete-draft', published, 409);
   const key = randomUUID(),
     r = await b.play({ ...v1, ...g }, { pick: 7 }, key);
   assert.equal((await b.play({ ...v1, ...g }, { pick: 7 }, key)).id, r.id);
   const inv = await b.invite(r.id);
-  await a.request('save', { id, definition: base('number'), publish: true });
-  await a.request('hide', { id });
+  const firstEdit = {
+    id,
+    definition: base('number'),
+    publish: true,
+    expectedModified: published.modified,
+  };
+  await a.request('save', firstEdit);
+  await a.request('save', { ...firstEdit, definition: v1 }, 409);
+  await a.request('hide', { id, expectedModified: published.modified }, 409);
+  const latest = (await a.boot()).mine.find((x) => x.id === id);
+  assert.equal(latest.version, 2);
+  await a.request('hide', { id, expectedModified: latest.modified });
+  await a.request(
+    'save',
+    { ...firstEdit, expectedModified: latest.modified },
+    409,
+  );
+  const hidden = (await a.boot()).mine.find((x) => x.id === id);
+  await b.request('delete-draft', hidden, 403);
+  await a.request('delete-draft', published, 409);
+  await a.request('delete-draft', hidden);
+  assert(!(await a.boot()).mine.some((x) => x.id === id));
   server.close();
   server = platform(opts);
   await server.start();
@@ -169,6 +191,10 @@ test('agent creates only a private draft', async () => {
   await a.request('compose', { idea: 'test' });
   const { job, mine } = await a.boot();
   assert.equal(job.state, 'ready');
+  await a.request('received', { ticket: 'previous-task' });
+  assert.equal((await a.boot()).job.ticket, job.ticket);
+  await a.request('received', { ticket: job.ticket });
+  assert.ok(!(await a.boot()).job);
   assert.equal(mine[0].published, false);
   assert.ok(!(await b.boot()).list.some((x) => x.id === job.id));
 });
@@ -510,6 +536,11 @@ test('three walkers: pending is not zero, ties, late scores, new members and pau
     at(31, 9);
     server.tick();
     const detail = () => a.request('race/' + id);
+    await c.request(
+      'race/record',
+      { id, day, value: 32, todayOnly: true },
+      409,
+    );
     assert.equal((await detail()).history[0].status, 'pending');
     await c.request('race/record', { id, day, value: 0 });
     const tie = await detail();

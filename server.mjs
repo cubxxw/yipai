@@ -2,6 +2,7 @@ import { tables } from './lib/table.mjs';
 import { tableEndpoint, fragment } from './lib/table-mcp.mjs';
 import { parties } from './lib/parties.mjs';
 import { walkingWeeks, wechatLogin } from './lib/wechat.mjs';
+import { roomEvents } from './lib/room-events.mjs';
 import { cloudPolicy, recoveryCodes } from './lib/cloud.mjs';
 import { playerSessions } from './lib/player-sessions.mjs';
 import { leagues } from './lib/leagues.mjs';
@@ -13,8 +14,15 @@ import { agentService, agentCard } from './lib/agents.mjs';
 import { prepareQuestion } from './agent.mjs';
 import { generate } from './agent.mjs';
 import { createServer } from 'node:http';
-import { readFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
-import { dirname, join, extname, resolve } from 'node:path';
+import {
+  accessSync,
+  constants,
+  readFileSync,
+  mkdirSync,
+  existsSync,
+  statSync,
+} from 'node:fs';
+import { delimiter, dirname, join, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { networkInterfaces, homedir } from 'node:os';
@@ -68,6 +76,18 @@ export function platform({
   now = Date.now,
   miniLogin,
 } = {}) {
+  const writerAvailable =
+    composer !== generate ||
+    (process.env.PATH || '').split(delimiter).some((dir) => {
+      if (!dir) return false;
+      try {
+        const exe = join(dir, 'codex');
+        accessSync(exe, constants.X_OK);
+        return statSync(exe).isFile();
+      } catch {
+        return false;
+      }
+    });
   const cloud = publicOrigin ? cloudPolicy(publicOrigin) : null;
   const dist = join(root, 'dist');
   const built = cloud && existsSync(join(dist, 'index.html'));
@@ -194,7 +214,16 @@ export function platform({
     matches,
     save: (uid, definition) => handle('save', { definition }, { id: uid }),
   });
+  const roomSignals = roomEvents(
+    (id) =>
+      !!get(
+        'SELECT 1 FROM player_sessions WHERE id=? AND expires>?',
+        id,
+        Number(now()),
+      ),
+  );
   const hall = parties({
+    notifyInvite: roomSignals.notify,
     db,
     get,
     run,
@@ -304,6 +333,8 @@ export function platform({
       ...ident(user(me.id === r.a ? r.b : r.a)),
       status: r.accepted ? 'friend' : me.id === r.a ? 'sent' : 'pending',
     }));
+    const { peers } = hall.tallies(me.id);
+    for (const e of edges) if (e.status === 'friend') e.duel = peers.get(e.id);
     const mine = all(
       'SELECT * FROM games WHERE owner=? ORDER BY modified DESC',
       me.id,
@@ -314,6 +345,7 @@ export function platform({
       published: !!r.live,
       version: r.version,
       changes: r.live !== r.draft,
+      modified: r.modified,
     }));
     const rows = all(
       "SELECT r.* FROM rooms r WHERE (recip=? OR EXISTS (SELECT 1 FROM turns WHERE room=r.id AND player=?)) AND state!='cancel' ORDER BY updated DESC,rowid DESC",
@@ -324,6 +356,7 @@ export function platform({
     return {
       me,
       list,
+      roomTotal: hall.summary(me.id).total,
       hot,
       likes,
       edges,
@@ -411,7 +444,16 @@ export function platform({
       }
       case 'save': {
         const old = id ? dbGame(id) : null;
+        if (id && !old && Number.isSafeInteger(b.expectedModified))
+          ok(false, '原草稿已删除', 409);
         ok(!id || old?.owner === uid, '只能编辑自己的作品', 403);
+        ok(
+          !old ||
+            b.expectedModified === undefined ||
+            b.expectedModified === old.modified,
+          '这份作品已有修改，请保留副本或重新打开',
+          409,
+        );
         const draft = pack(validate(b.definition));
         const base = old ? old.base : b.base ? game(String(b.base)).id : null;
         if (!old && base)
@@ -427,7 +469,7 @@ export function platform({
             draft,
             b.publish ? draft : old.live,
             version,
-            n,
+            Math.max(n, old.modified + 1),
             gid,
           );
         else
@@ -443,9 +485,38 @@ export function platform({
           );
         return { id: gid, version };
       }
+      case 'delete-draft': {
+        const old = dbGame(id);
+        ok(old?.owner === uid, '只能删除自己的草稿', 403);
+        ok(
+          !old.live &&
+            old.modified === b.modified &&
+            pack(b.draft) === old.draft,
+          '作品已变更，请刷新后确认',
+          409,
+        );
+        run('DELETE FROM likes WHERE game=?', id);
+        run(
+          'DELETE FROM games WHERE id=? AND owner=? AND live IS NULL',
+          id,
+          uid,
+        );
+        return { ok: true };
+      }
       case 'hide': {
-        ok(dbGame(id)?.owner === uid, '只能管理自己的作品', 403);
-        run('UPDATE games SET live=NULL WHERE id=?', id);
+        const current = dbGame(id);
+        ok(current?.owner === uid, '只能管理自己的作品', 403);
+        ok(
+          b.expectedModified === undefined ||
+            b.expectedModified === current.modified,
+          '作品已变更，请重新核对后下架',
+          409,
+        );
+        run(
+          'UPDATE games SET live=NULL,modified=? WHERE id=?',
+          Math.max(n, current.modified + 1),
+          id,
+        );
         return { ok: true };
       }
       case 'seek':
@@ -800,12 +871,21 @@ export function platform({
         me = first.me;
         setPlayer(res, first.value);
       }
+      if (req.method === 'GET' && path === '/api/hall/events') {
+        if (!me || !session || req.headers.accept !== 'text/event-stream') {
+          res.writeHead(204);
+          res.end();
+          return;
+        }
+        return roomSignals.listen(res, session);
+      }
       ok(me, '请刷新页面，允许保存访客身份。', 403);
       if (req.method === 'GET') {
         if (path === '/api/hall')
           return json({
             ...hall.invoke(me, { op: 'home' }),
             guest: sessions.isGuest(me.id),
+            needsBackup: sessions.needsBackup(me.id),
             accountEnabled: !!cloud || localHost,
             sessionExpired: !!sid && !session,
           });
@@ -819,7 +899,8 @@ export function platform({
           return json({
             ...boot(me),
             initial,
-            canCompose: localHost,
+            canCompose: localHost && writerAvailable,
+            localWriter: localHost,
             canPair: !!cloud || localHost,
             cloud: !!cloud,
             job: jobs.get(me.id)?.status,
@@ -867,11 +948,25 @@ export function platform({
           sessions.invoke(session, b, ua),
         );
         if (cookie !== undefined) setPlayer(res, cookie);
+        if (
+          [
+            'rename-device',
+            'revoke',
+            'saved-backup',
+            'backup',
+            'withdraw',
+          ].includes(b.op)
+        )
+          roomSignals.notify(me.id);
+        if (cookie && ['login', 'recover'].includes(b.op))
+          roomSignals.notify(sessions.current(cookie, ua).uid);
         return json(result);
       }
       if (path === '/api/hall') {
         const result = transaction(() => hall.invoke(me, b));
+        if (b.op === 'profile') roomSignals.notify(me.id);
         result.guest = sessions.isGuest(me.id);
+        if (b.op !== 'inbox') result.needsBackup = sessions.needsBackup(me.id);
         if (b.op === 'friend-card') {
           const origin = cloud ? cloud.origin : 'http://' + h;
           result.friendQR = await qr.toDataURL(
@@ -883,10 +978,15 @@ export function platform({
       }
       if (b.connectCode) ok(cloud || localHost, '请在主机上配对', 403);
       if (cloud && path === '/api/recovery')
-        return json(transaction(() => recovery.issue(me.id)));
+        return json(
+          transaction(() =>
+            sessions.invoke(session, { op: 'backup', player: me.id }, ua),
+          ),
+        );
       if (cloud && path === '/api/recover') {
         const value = transaction(() => sessions.recover(b.code, session, ua));
         setPlayer(res, value);
+        roomSignals.notify(sessions.current(value, ua).uid);
         return json({ ok: true });
       }
       if (
@@ -910,15 +1010,23 @@ export function platform({
         ok(localHost, '只允许在主机使用创作助手。', 403);
         const prev = jobs.get(me.id);
         if (path !== '/api/compose') {
+          if (
+            (b.ticket && b.ticket !== prev?.status.ticket) ||
+            (path === '/api/received' && prev?.status.state === 'working')
+          )
+            return json({ ok: true });
           if (path === '/api/stop') prev?.controller.abort();
           jobs.delete(me.id);
           return json({ ok: true });
         }
         if (prev?.status.state === 'working') return json(prev.status);
         const { idea, source } = b;
+        const editing = b.id && dbGame(b.id);
+        // A late composition must not overwrite a newer edit on another device.
+        const expected = b.expectedModified ?? editing?.modified;
         const job = {
           controller: new AbortController(),
-          status: { state: 'working' },
+          status: { state: 'working', ticket: key() },
         };
         jobs.set(me.id, job);
         composer({ idea, source }, job.controller.signal)
@@ -926,7 +1034,9 @@ export function platform({
             if (job.controller.signal.aborted) return;
             const old = b.id && dbGame(b.id);
             const same =
-              old?.owner === me.id && parse(old.draft).kind === definition.kind;
+              old?.owner === me.id &&
+              old.modified === expected &&
+              parse(old.draft).kind === definition.kind;
             const base =
               b.base &&
               (dbGame(b.base)?.live || catalog.some((g) => g.id === b.base)) &&
@@ -938,10 +1048,10 @@ export function platform({
               { definition, base, id: same ? old.id : null },
               me,
             );
-            job.status = { state: 'ready', id: out.id };
+            job.status = { ...job.status, state: 'ready', id: out.id };
           })
           .catch((e) => {
-            job.status = { state: 'error', message: e.message };
+            job.status = { ...job.status, state: 'error', message: e.message };
           });
         return json(job.status);
       }
@@ -1056,6 +1166,7 @@ export function platform({
       clearInterval(expiry);
       for (const j of [...jobs.values(), ...predictions.values()])
         j.controller.abort();
+      roomSignals.close();
       srv.close();
       exposed?.close();
       hall.close();

@@ -37,6 +37,7 @@ import {
 } from './ui.mjs';
 import { base, catalog, randomRound, rules, topic } from './shared/rules.mjs';
 import { play, result, stop, previewRound } from './play.mjs';
+import { watchInvites } from './shared/invites.mjs';
 import { editor, read, aiPanel, importAI, aiPrompt } from './studio.mjs';
 let state,
   route,
@@ -87,7 +88,14 @@ const nav = (u, t) =>
 function layout(content, cls = '') {
   if (route === 'quick') cls = 'home';
   const me = state.me;
-  const brand = document.querySelector('meta[name=yipai-hall]')
+  const unified = !!document.querySelector('meta[name=yipai-hall]');
+  const parentLink =
+    unified && route === 'archive'
+      ? '<a class="minor" href="/mini.html#records">‹ 对局记录</a>'
+      : unified && route === 'reports'
+        ? '<a class="minor" href="/mini.html#profile">‹ 我的</a>'
+        : '';
+  const brand = unified
     ? '<a class="logo" href="/mini.html"><img src="art/logo.svg" alt="">一拍</a>'
     : link('', '<img src="art/logo.svg" alt="">一拍', 'logo');
   const n =
@@ -107,19 +115,27 @@ function layout(content, cls = '') {
   app.innerHTML =
     '<header class="top wrap">' +
     brand +
-    '<div class="tools">' +
-    search +
-    n +
-    link(
-      route === 'quick' ? 'studio' : 'create',
-      ic('add') + '创建',
-      'create',
-    ) +
-    '<a href="#/mine" class="face" aria-label="我的">' +
-    avatar(me) +
-    '</a></div></header><main class="wrap ' +
+    (unified
+      ? '<div class="hall-links"><a href="/mini.html#connect">Agent</a><a href="/mini.html#friends">朋友</a><a href="/mini.html#profile">我的</a>' +
+        '<a class="create" href="/mini.html#create">创建</a>' +
+        '</div>'
+      : '<div class="tools">' +
+        search +
+        n +
+        link(
+          route === 'quick' ? 'studio' : 'create',
+          ic('add') + '创建',
+          'create',
+        ) +
+        '<a href="#/mine" class="face" aria-label="我的">' +
+        avatar(me) +
+        '</a></div>') +
+    '</header>' +
+    (unified ? '<aside id="room-inbox" role="status" hidden></aside>' : '') +
+    '<main class="wrap ' +
     cls +
     '">' +
+    parentLink +
     content +
     '</main>';
 }
@@ -276,6 +292,15 @@ function person(p, status = p.status) {
     '</strong>' +
     ops +
     '</div>' +
+    (p.duel
+      ? '<p class="match-stats">双人交手 · ' +
+        p.duel.wins +
+        ' 胜 ' +
+        p.duel.losses +
+        ' 负 ' +
+        p.duel.draws +
+        ' 平</p>'
+      : '') +
     (status === 'friend' ? archiveList(state, p.id) : '')
   );
 }
@@ -349,32 +374,67 @@ function people() {
 }
 function mine() {
   const m = state.me;
+  const solo = state.feed.filter((r) => r.state === 'solo');
+  const duels = state.feed.filter((r) => r.state !== 'solo' && r.played);
   const tabs = [
-    ['', '对局'],
+    ['', '单人挑战'],
+    ...(duels.length ? [['duels', '双人挑战']] : []),
     ['works', '我的创作'],
     ['likes', '收藏'],
   ];
   const works = state.mine
     .map(
       (g) =>
-        '<div class="entry"><img src="' +
-        img(g.draft.kind) +
+        '<div class="entry my-work"><img src="' +
+        img(art(g.draft)) +
         '" alt=""><div class="grow"><h3>' +
         esc(g.draft.title) +
         '</h3><p>' +
         (g.published
           ? '已发布 v' + g.version + (g.changes ? ' · 有新草稿' : '')
-          : '草稿') +
-        '</p></div>' +
+          : g.version
+            ? '已下架 · v' + g.version
+            : '私人草稿') +
+        '</p>' +
+        (g.published && g.changes
+          ? '<p class="live-title">在线　' +
+            esc(game(g.id)?.title || '') +
+            '</p>'
+          : '') +
+        '</div>' +
         link('edit/' + g.id, '编辑', 'minor') +
         (g.published
           ? link('g/' + g.id, '开玩', 'primary mini') +
             symbol('manage:' + g.id, 'menu', '管理')
-          : '') +
+          : b('discard:' + g.id, '删除', 'minor')) +
         '</div>',
     )
     .join('');
   const likes = games().filter((g) => state.likes.includes(g.id));
+  if (arg === 'works' && document.querySelector('meta[name=yipai-hall]')) {
+    const published = state.mine.filter((g) => g.published).length;
+    return layout(
+      '<div class="row between"><h1>我的创作</h1>' +
+        link('studio', ic('add') + '新玩法', 'soft') +
+        '</div>' +
+        (works
+          ? '<p class="work-totals">已发布 ' +
+            published +
+            '　·　未发布 ' +
+            (state.mine.length - published) +
+            '</p>' +
+            works
+          : empty(
+              '还没有作品。选个喜欢的玩法，改个规则试试。',
+              link('studio', '选择模板', 'primary'),
+            )) +
+        '<div class="work-links">' +
+        link('community', '看看大家的玩法 ›', 'minor') +
+        link('mine', '单人记录与收藏 ›', 'minor') +
+        '</div>',
+      'narrow workshop',
+    );
+  }
   layout(
     '<div class="profile">' +
       avatar(m) +
@@ -382,18 +442,25 @@ function mine() {
       esc(m.name) +
       '</h1><p>好友码 ' +
       m.code +
-      ' · ' +
-      state.feed.length +
+      '</p><p>房间对局 ' +
+      state.roomTotal +
+      ' 局 · 单人挑战 ' +
+      solo.length +
       ' 局</p></div>' +
       symbol('profile', 'edit', '编辑资料') +
       '</div>' +
-      b(
-        'agent',
-        ic('star') + '我的 Agent · ' + esc(state.agent?.name || '小拍'),
-        'soft full',
-      ) +
       (document.querySelector('meta[name=yipai-hall]')
-        ? '<a class="minor identity" href="/mini.html#profile">我的一拍 · 登录与房间记录</a>'
+        ? '<a class="soft full" href="/mini.html#records">查看房间对局与战绩</a>'
+        : b(
+            'agent',
+            ic('star') + '我的 Agent · ' + esc(state.agent?.name || '小拍'),
+            'soft full',
+          )) +
+      (document.querySelector('meta[name=yipai-hall]')
+        ? '<a class="minor identity" href="/mini.html#profile">我的一拍 · 登录与房间记录</a>' +
+          (state.canPair && !state.cloud
+            ? b('local-agent', '本机出题与高级连接', 'minor identity')
+            : '')
         : state.cloud
           ? b('identity', '换设备与找回身份', 'minor identity')
           : '') +
@@ -414,8 +481,13 @@ function mine() {
           ? likes.length
             ? cards(likes)
             : empty('玩完点爱心，就能在这里找到它。')
-          : logs(state.feed) ||
-            empty('还没有对局。', link('', '去玩一局', 'primary'))),
+          : arg === 'duels' && duels.length
+            ? logs(duels)
+            : logs(solo) ||
+              empty(
+                '这里单独记录单人挑战，和朋友开的房间请看房间对局。',
+                link('quick', '选择单人挑战', 'primary'),
+              )),
     'narrow',
   );
 }
@@ -437,7 +509,7 @@ function instructions() {
       ? '点一张图揭晓预测。邀请朋友后，对方要先猜才能看到答案。'
       : '先选自己喜欢的，再猜对方喜欢的。两人都交卷后揭晓。',
     steps: '各自填写同一天的实际数值，数值大的人赢。只在双方提交后展示给对方。',
-    clock: '按住表盘或空格键，在 ' + c.seconds + ' 秒时松开。离目标越近越好。',
+    clock: '点开始计时，数到 ' + c.seconds + ' 秒再点停。离目标越近越好。',
     seek: '按住画面，沿金光方向滑动。谁先摸到 ' + c.count + ' 颗星谁赢。',
     meet: '点一下你想等人的地方。两人都选完，就能看见彼此的落点。',
     fire: '按住夜空画一笔。朋友也画完，两朵烟花会一起绽放。',
@@ -776,7 +848,7 @@ async function cloudInvite(params) {
     arg = race.id;
     window.scrollTo(0, 0);
   }
-  layout(racePage(state, race), 'arena raceView');
+  layout(racePage(state, race, returnTo), 'arena raceView');
   return share('entry/' + race.access, false, ready);
 }
 async function share(path, wifi = false, ready) {
@@ -784,12 +856,21 @@ async function share(path, wifi = false, ready) {
   const data = await offerLink(path, wifi, room, () => epoch === serial, ready);
   if (data && epoch === serial) shareData = data;
 }
+// Keep unfinished fields, including temporarily invalid numbers, while
+// comparing templates in this editor. Never persist them to another account.
+const templateEdits = new Map();
+let pendingSequel,
+  unsavedRules = false;
 async function navigate() {
+  unsavedRules = false;
+  const sequel = pendingSequel;
+  pendingSequel = null;
   const epoch = ++serial,
     old = route;
-  if (!['r', 'g', 'studio', 'create', 'edit'].includes(old))
-    returnTo = (old || '') + (arg ? '/' + arg : '');
   const [u, v, w] = location.hash.slice(2).split('/');
+  const sameRace = old === 'race' && u === old && v === arg;
+  if (!sameRace && !['r', 'g', 'studio', 'create', 'edit'].includes(old))
+    returnTo = (old || '') + (arg ? '/' + arg : '');
   route = u || '';
   replyTo = '';
   opponent = null;
@@ -823,13 +904,35 @@ async function navigate() {
         data.initial || (await request('race/' + encodeURIComponent(arg)));
       if (epoch !== serial) return;
       race = loaded;
-      layout(racePage(state, race), 'arena raceView');
+      layout(racePage(state, race, returnTo), 'arena raceView');
     } else if (route === 'entry') {
       const info =
         data.initial || (await request('entry/' + encodeURIComponent(arg)));
       if (epoch !== serial) return;
       if (info.joined) return go('race/' + info.id);
       layout(landing(info, state), 'arena raceView');
+    } else if (route === 'archive') {
+      const active = state.arena.live.filter((r) => r.week);
+      layout(
+        title('七天赛与往期排名') +
+          link('', '进入比赛大厅', 'soft full') +
+          (active.length
+            ? sub('进行中') +
+              active
+                .map((r) =>
+                  link(
+                    'race/' + r.id,
+                    esc(r.spec.title) + ' · 查看排名',
+                    'entry',
+                  ),
+                )
+                .join('')
+            : '') +
+          sub('往期排名') +
+          (archiveList(state) ||
+            empty('还没有已结算的七天赛。结算后，排名会保留在这里。')),
+        'narrow',
+      );
     } else if (route === 'reports') {
       layout(reportsPage(state), 'arena raceView');
       if (data.arena.reports.some((x) => !x.seen))
@@ -849,6 +952,7 @@ async function navigate() {
       people();
       panel('加朋友', person(p, byId(p.id)?.status));
     } else if (route === 'studio' || route === 'create' || route === 'edit') {
+      templateEdits.clear();
       const existing =
         route === 'edit' ? state.mine.find((g) => g.id === arg) : null;
       if (route === 'edit' && !existing) throw Error('找不到你的草稿');
@@ -862,10 +966,14 @@ async function navigate() {
         definition: def,
         base: existing ? existing.base : arg ? source.id : null,
         id: existing?.id,
+        expectedModified: existing?.modified,
       };
-      details = false;
+      details = true;
       renderEditor();
-      if (state.job && state.job.state !== 'working') await acceptJob();
+      if (state.job && state.job.state !== 'working')
+        await acceptJob(
+          route === 'create' && !!sequel && sequel === state.job.ticket,
+        );
     } else throw Error('没有这个页面');
   } catch (e) {
     app.innerHTML =
@@ -894,7 +1002,10 @@ const renderEditor = () => {
     return;
   }
   if (details || !canCompose)
-    layout(editor(editing, game(editing.base), canCompose), 'narrow studio');
+    layout(
+      editor(editing, game(editing.base), canCompose, state.localWriter),
+      'narrow studio',
+    );
   else {
     const origin = editing.id ? g : game(editing.base),
       remix = !!origin;
@@ -913,7 +1024,7 @@ const renderEditor = () => {
         (remix
           ? '比如，换个结局，让输的人赢回来'
           : '比如，猜我周末想去海边还是山里') +
-        '" id="idea"></textarea><div class="row between"><small>由本机 Codex 创作</small>' +
+        '" id="idea"></textarea><div class="row between"><small>使用本机 Codex 额度</small>' +
         b('compose', ic('start') + '生成试玩', 'primary') +
         '</div></div>' +
         '<div class="row between">' +
@@ -962,10 +1073,12 @@ async function checkJob() {
   }
 }
 setInterval(checkJob, 1200);
-async function acceptJob() {
+async function acceptJob(autoplay = true) {
+  const ep = serial;
   const res = state.job;
   if (!res || res.state === 'working') return;
-  await request('received', {});
+  await request('received', { ticket: res.ticket });
+  if (ep !== serial || state.job !== res) return;
   state.job = null;
   if (res.state === 'error') {
     renderEditor();
@@ -974,16 +1087,27 @@ async function acceptJob() {
   }
   const d = state.mine.find((x) => x.id === res.id);
   if (!d) return;
+  // Returning to a different document must never switch its publication target.
+  if (!autoplay || (editing.id && editing.id !== d.id)) {
+    toast('生成完成，已保存到「我的创作」');
+    if (autoplay) renderEditor();
+    return;
+  }
   sessionStorage.removeItem('idea' + location.hash);
-  editing = { definition: d.draft, id: d.id, base: d.base };
+  editing = {
+    definition: d.draft,
+    id: d.id,
+    base: d.base,
+    expectedModified: d.modified,
+  };
   route = 'edit';
   arg = d.id;
   history.replaceState(null, '', '#/edit/' + arg);
   details = false;
-  testPlay();
+  testPlay(d.draft);
 }
-function testPlay() {
-  const g = (editing.definition = $('.form') ? read() : editing.definition),
+function testPlay(definition = $('.form') ? read() : editing.definition) {
+  const g = (editing.definition = definition),
     p = randomRound(g);
   current = g;
   preview = true;
@@ -1074,7 +1198,14 @@ async function act(a, x, btn) {
         '，' +
         end.text +
         '。从这个结果直接开场，提出一个出乎意料的全新难题。写四种可玩的新结局和一个新标题。';
-      await request('compose', { idea, base: current.id, source: current });
+      const ep = serial;
+      const next = await request('compose', {
+        idea,
+        base: current.id,
+        source: current,
+      });
+      if (ep !== serial) return;
+      pendingSequel = next.ticket;
       return go('create/' + current.id);
     }
     case 'exitPass':
@@ -1123,7 +1254,13 @@ async function act(a, x, btn) {
       );
       return;
     }
+    case 'local-agent':
+      return agentPage(state);
     case 'agent':
+      if (document.querySelector('meta[name=yipai-hall]')) {
+        location.href = '/mini.html#connect';
+        return;
+      }
     case 'setup-agent':
     case 'manual-device':
     case 'confirm-device':
@@ -1244,13 +1381,25 @@ async function act(a, x, btn) {
           b('redeem-panel', '已有找回码', 'soft full'),
       );
     case 'issue-code': {
-      const { code } = await request('recovery', {});
+      const { code, receipt } = await request('recovery', {});
       panel(
         '保存到密码管理器',
         '<p>持有码的人可以登录你的身份。请勿分享，也不要发给 Agent。</p><input readonly type="password" autocomplete="off" id="recovery" aria-label="找回码">' +
-          b('copy-code', '复制找回码', 'primary full'),
+          b('copy-code', '复制找回码', 'primary full') +
+          b('saved-recovery', '已保存，返回', 'soft full'),
       );
       $('#recovery').value = code;
+      $('#recovery').dataset.receipt = receipt;
+      return;
+    }
+    case 'saved-recovery': {
+      const field = $('#recovery');
+      await request('account', {
+        op: 'saved-backup',
+        player: state.me.id,
+        receipt: field.dataset.receipt,
+      });
+      if (field.isConnected) close();
       return;
     }
     case 'copy-code':
@@ -1335,14 +1484,68 @@ async function act(a, x, btn) {
             ? '已成为朋友'
             : '好友申请已更新',
       );
-    case 'manage':
+    case 'manage': {
+      const g = game(x);
+      if (!g || g.owner !== state.me.id) return;
       return panel(
         '管理玩法',
-        b('share:g/' + x, '分享玩法', 'primary full') +
+        '<p class="published-title">' +
+          esc(g.title) +
+          ' · v' +
+          g.version +
+          '</p>' +
+          '<p>所有版本的单人及好友挑战累计 ' +
+          (state.hot[x] || 0) +
+          ' 局。</p>' +
+          (document.querySelector('meta[name=yipai-hall]')
+            ? '<a href="/mini.html#records" class="minor">房间对局单独统计 · 查看记录 ›</a>'
+            : '<p>房间对局单独统计。</p>') +
+          b('share:g/' + x, '分享玩法', 'primary full') +
           b('hide:' + x, '下架并保留草稿', 'soft full'),
       );
-    case 'hide':
-      await request('hide', { id: x });
+    }
+    case 'discard': {
+      const entry = state.mine.find((g) => g.id === x);
+      if (!entry || entry.published) return;
+      return panel(
+        '删除草稿？',
+        '<p>「' +
+          esc(entry.draft.title) +
+          '」删除后无法恢复。已经玩过的对局会保留。</p>' +
+          row(
+            b('close', '取消', 'soft') + b('erase:' + x, '删除草稿', 'primary'),
+          ),
+      );
+    }
+    case 'erase': {
+      const entry = state.mine.find((g) => g.id === x);
+      if (!entry || entry.published) return;
+      await request('delete-draft', {
+        id: x,
+        modified: entry.modified,
+        draft: entry.draft,
+      });
+      await navigate();
+      return toast('已删除草稿');
+    }
+    case 'hide': {
+      const entry = state.mine.find((g) => g.id === x);
+      if (!entry?.published) return;
+      const published = state.list.find((g) => g.id === x);
+      return panel(
+        '下架「' + (published?.title || entry.draft.title) + '」？',
+        '<p>大厅将不再展示，不能再开新局。已开局的朋友仍可玩完，成绩和私人草稿都会保留。</p>' +
+          row(
+            b('close', '取消', 'soft') +
+              b('confirm-hide:' + x, '确认下架', 'primary'),
+          ),
+      );
+    }
+    case 'confirm-hide':
+      await request('hide', {
+        id: x,
+        expectedModified: state.mine.find((g) => g.id === x)?.modified,
+      });
       return navigate();
     case 'manual':
       details = true;
@@ -1358,33 +1561,58 @@ async function act(a, x, btn) {
         return toast('写一句想法就好');
       }
       const ep = serial;
-      state.job = await request('compose', {
+      const job = await request('compose', {
         idea,
         source: editing.base || editing.id ? editing.definition : null,
         base: editing.base,
         id: editing.id,
-      }).catch((e) => {
-        state.job = null;
-        throw e;
+        expectedModified: editing.expectedModified,
       });
-      if (ep === serial) renderEditor();
+      if (ep === serial) {
+        state.job = job;
+        renderEditor();
+      }
       return;
     }
-    case 'halt':
-      await request('stop', {});
+    case 'halt': {
+      const ep = serial;
+      await request('stop', { ticket: state.job?.ticket });
+      if (ep !== serial) return;
       state.job = null;
       return renderEditor();
+    }
     case 'preview':
       return testPlay();
     case 'previewBack':
       return renderEditor();
     case 'template': {
       const g = base(x);
-      editing = {
+      const form = $('.studio .form');
+      if (!form || editing.id || g.kind === editing.definition.kind) return;
+      const fields = [...form.querySelectorAll('input,select,textarea')];
+      templateEdits.set(editing.definition.kind, {
+        editing,
+        fields: fields.map((el) => [el.id, el.value, el.dataset.suggestion]),
+      });
+      const saved = templateEdits.get(g.kind);
+      editing = saved?.editing || {
         definition: { ...structuredClone(g), title: '我的' + g.title },
         base: x,
       };
-      return renderEditor();
+      renderEditor();
+      if (saved)
+        for (const [id, value, suggestion] of saved.fields) {
+          const el = document.getElementById(id);
+          if (!el) continue;
+          el.value = value;
+          if (id === 'theme' || id === 'title')
+            el.dispatchEvent(
+              new Event(id === 'theme' ? 'change' : 'input', { bubbles: true }),
+            );
+          if (suggestion) el.dataset.suggestion = suggestion;
+        }
+      $('.templates .selected')?.focus({ preventScroll: true });
+      return;
     }
     case 'import':
       return aiPanel($('.form') ? read() : editing.definition);
@@ -1397,27 +1625,85 @@ async function act(a, x, btn) {
         editing.base = d.kind;
       }
       editing.definition = d;
+      unsavedRules = true;
       close();
       return renderEditor();
     }
+    case 'save-copy':
     case 'save':
     case 'publish': {
-      const out = await request('save', {
-        ...editing,
-        definition: preview || !$('.form') ? editing.definition : read(),
-        publish: a === 'publish',
-      });
-      if (a === 'publish') {
-        go('community');
-      } else {
-        go('mine/works');
+      const ep = serial;
+      const definition = preview || !$('.form') ? editing.definition : read();
+      // Playtesting renders a player section in place of the editor's main.
+      const editorPane = $('main, section.player') || app;
+      const label = [...btn.childNodes];
+      editorPane.inert = true;
+      editorPane.setAttribute('aria-busy', 'true');
+      btn.textContent = a === 'publish' ? '发布中…' : '保存中…';
+      try {
+        await request('save', {
+          ...(a === 'save-copy' ? {} : editing),
+          definition,
+          publish: a === 'publish',
+        });
+      } catch (error) {
+        if (ep !== serial) return;
+        if (error.status !== 409 || !editing.id) throw error;
+        const missing = error.message === '原草稿已删除';
+        return panel(
+          missing ? '原草稿已删除' : '这份作品已有修改',
+          '<p>' +
+            (missing ? '当前内容还在。' : '原作品保留了最新内容。') +
+            '这次的修改可以另存为一份私人草稿。</p>' +
+            row(
+              b('close', '继续编辑', 'soft') +
+                b('save-copy', '另存草稿', 'primary'),
+            ),
+        );
+      } finally {
+        editorPane.inert = false;
+        editorPane.removeAttribute('aria-busy');
+        btn.replaceChildren(...label);
       }
+      if (ep !== serial) return;
+      unsavedRules = false;
+      close();
+      go(a === 'publish' ? 'community' : 'mine/works');
       return;
     }
   }
 }
+function leaveEditor(proceed) {
+  const epoch = serial;
+  panel(
+    '离开创作页？',
+    '<p>离开会丢失未保存的规则。</p>' +
+      row(
+        b('close', '继续编辑', 'soft') +
+          '<button type="button" class="primary" id="leave-editor">放弃修改</button>',
+      ),
+  );
+  $('#leave-editor').onclick = () => {
+    if (serial !== epoch) return close();
+    unsavedRules = false;
+    close();
+    proceed();
+  };
+}
 document.addEventListener('click', async (e) => {
-  if (e.target.closest('a')) close();
+  const link = e.target.closest('a');
+  if (
+    link?.closest('.top') &&
+    unsavedRules &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.shiftKey &&
+    !e.altKey
+  ) {
+    e.preventDefault();
+    return leaveEditor(() => location.assign(link.href));
+  }
+  if (link) close();
   const btn = e.target.closest('[data-a]');
   if (!btn || btn.disabled) return;
   const [a, x] = btn.dataset.a.split(':');
@@ -1430,7 +1716,22 @@ document.addEventListener('click', async (e) => {
     btn.disabled = false;
   }
 });
-window.onhashchange = navigate;
+document.addEventListener('input', (e) => {
+  if (e.isTrusted && e.target.closest('.studio .form')) unsavedRules = true;
+});
+window.addEventListener('yipai-session-ended', () => {
+  unsavedRules = false;
+});
+window.addEventListener('beforeunload', (event) => {
+  if (!unsavedRules) return;
+  event.preventDefault();
+  event.returnValue = true;
+});
+window.onhashchange = (event) => {
+  if (!unsavedRules) return navigate();
+  history.pushState(history.state, '', event.oldURL);
+  leaveEditor(() => history.back());
+};
 let updating = false;
 setInterval(async () => {
   if (updating || document.hidden || !state || modal.open || preview) return;
@@ -1467,7 +1768,7 @@ setInterval(async () => {
       ) {
         state = data;
         race = next;
-        layout(racePage(state, race), 'arena raceView');
+        layout(racePage(state, race, returnTo), 'arena raceView');
       }
     } else if (
       ['friends', '', 'quick', 'community', 'mine', 'reports'].includes(route)
@@ -1503,3 +1804,138 @@ if (
 )
   location.replace('/mini.html' + (location.hash ? '#connect' : ''));
 else navigate();
+
+// Secondary pages keep room invitations within reach without resetting an editor.
+if (document.querySelector('meta[name=yipai-hall]')) {
+  let lastField;
+  document.addEventListener('focusin', (event) => {
+    if (event.target.closest('#room-inbox')) return;
+    lastField = event.target.matches('input,textarea,select')
+      ? event.target
+      : null;
+  });
+  let inboxTimer,
+    watching = false;
+  const updateInbox = async () => {
+    const target = $('#room-inbox');
+    if (target && !document.hidden && navigator.onLine) {
+      try {
+        if (!watching) {
+          watching = true;
+          watchInvites(updateInbox);
+        }
+        const data = await request('hall', { op: 'inbox' });
+        const invite = data.invites[0];
+        if (
+          target.isConnected &&
+          !target.dataset.busy &&
+          (target.dataset.key || '') !==
+            (invite
+              ? JSON.stringify([invite.id, invite.title, invite.owner.name])
+              : '')
+        ) {
+          target.dataset.key = invite
+            ? JSON.stringify([invite.id, invite.title, invite.owner.name])
+            : '';
+          target.hidden = !invite;
+          const preserve = [
+            'r',
+            'g',
+            'race',
+            'entry',
+            'friends',
+            'f',
+            'connect',
+            'create',
+            'studio',
+            'edit',
+          ].includes(route);
+          if (!invite) target.replaceChildren();
+          else {
+            const info =
+              '<span class="room-sender"><b>' +
+              esc(invite.owner.name) +
+              ' 邀你玩</b><span>' +
+              esc(invite.title) +
+              '</span></span>';
+            const see =
+              '<button type="button" data-join aria-label="在新标签页加入房间">加入 ↗</button>';
+            target.innerHTML =
+              '<div class="room-alert">' +
+              info +
+              (preserve
+                ? see
+                : '<button type="button" data-join>加入</button>') +
+              '<button type="button" data-decline>忽略</button></div>';
+            target.onclick = async (event) => {
+              const button = event.target.closest('button');
+              if (!button || target.dataset.busy || !target.contains(button))
+                return;
+              const join = button.hasAttribute('data-join');
+              const restore = lastField;
+              const popup =
+                preserve && join ? window.open('about:blank', '_blank') : null;
+              if (preserve && join && !popup) {
+                button.outerHTML =
+                  '<a target="_blank" rel="noopener" href="/mini.html#join=' +
+                  encodeURIComponent(invite.id) +
+                  '">查看邀请 ↗</a>';
+                return toast('无法打开新标签页，当前内容已保留');
+              }
+              if (popup) {
+                popup.opener = null;
+                popup.document.title = '一拍';
+                popup.document.body.style.cssText =
+                  'background:#080f23;color:#f7f8ff;font:18px system-ui;display:grid;place-content:center;min-height:90vh';
+                popup.document.body.textContent = '正在加入房间…';
+              }
+              target.dataset.busy = 'yes';
+              target
+                .querySelectorAll('button')
+                .forEach((el) => (el.disabled = true));
+              try {
+                const data = await request('hall', {
+                  op: join ? 'enter' : 'decline',
+                  id: invite.id,
+                });
+                if (join && data.room?.id === invite.id) {
+                  const url =
+                    '/mini.html#room=' + encodeURIComponent(invite.id);
+                  if (popup && !popup.closed)
+                    popup.location.replace(new URL(url, location.href).href);
+                  else if (!preserve && target.isConnected) location.href = url;
+                  else toast('已加入，可从大厅回到房间');
+                } else {
+                  popup?.close();
+                  if (target.isConnected)
+                    toast(join ? '邀请已失效' : '已忽略邀请');
+                }
+                target.hidden = true;
+                target.dataset.key = '';
+                target.replaceChildren();
+                if (
+                  restore?.isConnected &&
+                  document.activeElement === document.body
+                )
+                  restore.focus({ preventScroll: true });
+              } catch (err) {
+                popup?.close();
+                if (target.isConnected) toast(err.message);
+              } finally {
+                delete target.dataset.busy;
+                target
+                  .querySelectorAll('button')
+                  .forEach((el) => (el.disabled = false));
+              }
+            };
+          }
+        }
+      } catch {
+        /* Retry quietly without interrupting the current task. */
+      }
+    }
+    clearTimeout(inboxTimer);
+    inboxTimer = setTimeout(updateInbox, 3000);
+  };
+  inboxTimer = setTimeout(updateInbox, 700);
+}

@@ -1,3 +1,4 @@
+import { acceptTestDecisions } from './test-consent.mjs';
 // Explicit production check. Never read saved logins or accept an external recipient or clip.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -49,6 +50,7 @@ async function fresh(width, name) {
     isMobile: true,
   });
   p.on('dialog', (d) => d.accept());
+  await acceptTestDecisions(p);
   p.on('pageerror', (e) => errors.push(e.name));
   p.on('response', (r) => {
     if (r.status() >= 400) errors.push(r.status());

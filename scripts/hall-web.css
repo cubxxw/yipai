@@ -598,3 +598,125 @@ textarea.question-input:focus { outline: 2px solid #ffda66; outline-offset: 1px;
     font-size: 36px;
   }
 }
+
+/* QR sources carry their own four-module white border. Keep it all visible. */
+.web .pass-qr {
+  aspect-ratio: 1;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  box-shadow: 0 0 0 6px white;
+  border-radius: 2px;
+  image-rendering: pixelated;
+}
+.web .error {align-items:center}
+.web .error > wx-view {flex:1 1 140px}
+.web .error [role=button] {min-height:44px; display:flex; align-items:center}
+
+@media (max-width:420px) { .shelf-tools .create-link wx-text {display:none} }
+@media (min-width:820px) {
+ .web.home {display:flex;flex-direction:column;}
+ .web.home > .my-leagues, .web.home > .room-stack {order:1}
+ .web.home.returning .intro {padding:28px 0 10px; display:grid;grid-template-columns:minmax(190px,370px) minmax(280px,378px);gap:8px 32px;align-items:center;}
+ .web.home.returning .intro .big {font-size:36px}
+ .web.home.returning .subtitle {margin-top:6px;grid-row:2}
+ .web.home.returning .actions {margin:0;grid-column:2;grid-row:1/3}
+ .web.home.returning .alternatives {margin:0;grid-column:2}
+ .web.home .close-friends {margin:8px 0;display:flex;align-items:center;gap:20px}
+ .web.home .close-friends .heading {font-size:17px;margin:0;gap:10px;white-space:nowrap}
+ .web.home .mates {margin:0;overflow:auto;flex-wrap:nowrap;min-width:0}
+ .web.home .mates .pill {flex-shrink:0}
+ .web.home .shelf-tools {gap:14px}
+ .shell.web:is(.records,.friends,.profile,.search,.agent,.account) {max-width:720px}
+ .shell.web.room:not(.number-room):not(.waiting) {max-width:720px}
+ .shell.web.room:not(.number-room):not(.waiting) .deck .legend {padding:26px 12px 12px}
+ .shell.web.room:not(.number-room):not(.waiting) .play-icon {position:absolute;top:10px;right:10px}
+}
+
+.decision {
+  box-sizing:border-box; width:min(390px,calc(100vw - 32px)); max-height:86dvh;
+  margin:auto; padding:24px; color:#fff; background:linear-gradient(145deg,#1b3156,#101d36);
+  border:1px solid #a1bfea44; border-radius:24px; box-shadow:0 16px 68px #0008; overflow-wrap:anywhere;
+}
+.decision::backdrop { background:#03091bc9; backdrop-filter:blur(6px) }
+.decision h2 {font-size:21px;line-height:1.35;margin:0}
+.decision p {text-wrap:pretty;word-break:normal;line-break:strict;color:#c6d3e8;font-size:15px;line-height:1.65;margin:12px 0 22px}
+.decision form {display:flex;gap:12px}
+.decision button {border:0;min-height:46px;background:#2a4063;color:white;flex:1;font:inherit;font-weight:600;border-radius:14px;cursor:pointer}
+.decision button[value=yes] {background:#ffda62;color:#101c35}
+.decision button:focus-visible {outline:3px solid #ffda62;outline-offset:4px}
+body:has(.decision[open]) {overflow:hidden}
+.decision.replacement button[value=yes] {flex:1.85;white-space:nowrap}
+.web .device-name {display:block;text-align:left;min-height:52px;width:100%;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.web .device-name .sub {font-weight:400}
+
+.web.home .shelf-tools .create-link > wx-view:last-child {display:inline-flex;gap:0}
+@media (max-width:819px) {
+ .web.home.returning .intro {padding:10px 0 4px}
+ .web.home.returning .intro .big {font-size:clamp(25px,7vw,32px);overflow-wrap:anywhere}
+ .web.home.returning .subtitle {margin-top:10px; font-size:14px}
+ .web.home.returning .roster {font-size:15px}
+ .web.home.returning .actions {margin-top:14px}
+ .web.home.returning .alternatives {margin:3px 0 0;min-height:44px}
+ .web.home .close-friends {display:flex;align-items:center;gap:10px;margin:6px 0}
+ .web.home .close-friends .heading{margin:0;flex-shrink:0;white-space:nowrap}
+ .web.home .close-friends .heading > wx-text {display:none}
+ .web.home .mates {margin:0;overflow-x:auto;flex-wrap:nowrap;min-width:0;scrollbar-width:none;flex:1}
+ .web.home .mates .pill {flex-shrink:0;min-height:44px}
+ .web.home.returning .library .heading {font-size:17px;min-height:44px;margin:0 0 6px}
+ .web.home.returning .library {margin-top:6px}
+ .web.home.returning .shelf-bar {margin-top:6px}
+}
+@media(min-width:1024px){
+ .shell.web:is(.records,.friends,.profile,.search,.agent,.account) {max-width:840px}
+ .web .results-cover .panorama {object-position:50% 50%}
+}
+
+.web .timing.timepad {
+ --size: min(74vw, 39dvh, 310px);
+ --y:#ffda62; --display:ui-rounded,"SF Pro Rounded",-apple-system,sans-serif;
+ margin:clamp(16px,3dvh,28px) auto; color:#fafbff; box-sizing:border-box;
+ display:grid; padding:0; width:var(--size);height:var(--size);
+ touch-action:manipulation;
+}
+.web .timepad .elapsed {margin-left:0;min-width:0}
+.web .timing.timepad:focus-visible{outline:3px solid #fff;outline-offset:6px}
+.web .timepad .grip {white-space:nowrap}
+.shell.web:has(.timepad) .stage {min-height:clamp(128px,21dvh,178px);padding:18px}
+.shell.web:has(.timepad) .stage .h1 {font-size:clamp(23px,5vw,31px)}
+@media(max-height:460px) and (orientation:landscape) {
+ .shell.web:has(.timepad) .timing {--size:210px}
+}
+
+#desk-nav {display:none}
+@media(min-width:920px){
+ #desk-nav:not(:empty) {display:flex;width:min(90%,1104px);height:80px;margin:0 auto;align-items:center;justify-content:space-between}
+ #desk-nav a {color:#fffaf2;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;font-weight:600}
+ #desk-nav nav {display:flex;align-items:center;gap:32px}
+ #desk-nav a:last-child, #desk-nav a:hover {color:#ffda62}
+ #desk-nav nav [aria-current=page]{text-decoration:underline;text-underline-offset:9px;text-decoration-color:#ffda62}
+ #desk-nav a:focus-visible {outline:3px solid #ffda62;outline-offset:3px;border-radius:8px}
+ #desk-nav .logo {font-size:23px;gap:8px;letter-spacing:1px;font-weight:750}
+ #desk-nav .logo img {width:45px;height:32px;object-fit:contain}
+ #desk-nav:not(:empty) + main .shell {min-height:calc(100vh - 80px)}
+ .shell.web.home .navitem {font-weight:600;padding-inline:0;min-width:44px;justify-content:center;margin-left:32px}
+ .web.home .navitem>.icon {display:none}
+ .web.home .harbor::after {content:'';position:absolute;inset:0 0 auto;height:142px;background:linear-gradient(180deg,#03102cc9,transparent);pointer-events:none}
+ .web.home .flow-deck .game {max-height:224px}
+}
+
+@media(min-width:920px){
+ .shell.web.home .navitem:nth-child(3) {margin-left:auto}
+ .shell.web.home .brand {margin-right:16px}
+}
+
+.web.home .navitem.create-desktop {display:none}
+.web.home .navitem.backup-link {color:#ffdc75}
+@media(min-width:920px){
+  .web.home .navitem.create-desktop {display:flex;color:#ffda62}
+  .web.home .create-link {display:none}
+  .web.home .navitem.access {margin-left:24px}
+}
+@media(max-width:1059px){
+  .web .legend .sub.compact {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+}

@@ -259,6 +259,7 @@ function reportRows(reports) {
     )
     .join('');
 }
+const zoneName = (zone) => (zone === 'Asia/Shanghai' ? '北京时间' : esc(zone));
 export function reportsPage({ arena: a, me, agent }) {
   const list = a.live.map((r) => tile(r, me)).join('');
   return (
@@ -270,7 +271,7 @@ export function reportsPage({ arena: a, me, agent }) {
     ) +
     '</div>' +
     '<p class="caption">小拍按 ' +
-    esc(a.clock.zone) +
+    zoneName(a.clock.zone) +
     ' 发站内战报。打开比赛可调整时间。</p>' +
     (agent
       ? '<div class="scope">' +
@@ -318,13 +319,29 @@ function board(rows, spec, me, total = false) {
     '</ol>'
   );
 }
-export function racePage(state, r) {
+function raceHeader(from) {
+  const back =
+    from === 'archive'
+      ? link('archive', '‹ 往期排名', 'minor')
+      : from === 'reports'
+        ? link('reports', '‹ 我的战报', 'minor')
+        : link('', '‹ 全部比赛', 'minor');
+  return (
+    '<div class="raceSection">' +
+    back +
+    '<div class="row">' +
+    (from === 'reports' ? '' : link('reports', '战报', 'minor')) +
+    b('race-options', ic('menu'), 'iconBtn', '比赛设置') +
+    '</div></div>'
+  );
+}
+export function racePage(state, r, from) {
   const { me, arena } = state;
   const { spec, today, history, standings, plans } = r;
   const owner = r.owner.id === me.id,
     live = r.count > 1,
     own = today.board.find((p) => p.id === me.id);
-  if (r.week) return weeklyPage(state, r);
+  if (r.week) return weeklyPage(state, r, from);
   const target = !r.closed && chase(spec, today, me.id);
   const settings = plans
     .filter((p) => p.enabled)
@@ -344,10 +361,7 @@ export function racePage(state, r) {
     )
     .join('');
   return (
-    '<div class="raceSection">' +
-    link('', '‹ 全部比赛', 'minor') +
-    b('race-options', ic('menu'), 'iconBtn', '比赛设置') +
-    '</div>' +
+    raceHeader(from) +
     banner(
       '<small>' +
         esc(spec.title) +
@@ -411,13 +425,13 @@ export function racePage(state, r) {
       : '') +
     (live
       ? '<p class="caption">缺记录时等补记。并列第一记平局。总榜统计本场至今的胜场。' +
-        esc(arena.clock.zone) +
+        zoneName(arena.clock.zone) +
         '</p>'
       : '')
   );
 }
 
-function weeklyPage(state, r) {
+function weeklyPage(state, r, from) {
   const { me } = state,
     { week: w, today, spec, standings, history } = r;
   const owner = r.owner.id === me.id,
@@ -469,10 +483,7 @@ function weeklyPage(state, r) {
     )
     .join('');
   return (
-    '<div class="raceSection">' +
-    link('', '‹ 全部比赛', 'minor') +
-    b('race-options', ic('menu'), 'iconBtn', '比赛设置') +
-    '</div>' +
+    raceHeader(from) +
     banner(
       '<small>' +
         esc(spec.title) +
@@ -727,7 +738,7 @@ function planPanel(state, r) {
   panel(
     '定时战报',
     '<p>每天按 ' +
-      esc(state.arena.clock.zone) +
+      zoneName(state.arena.clock.zone) +
       ' 发到你的站内战报。关掉网页也能按时生成。</p>' +
       r.plans
         .map(
@@ -991,6 +1002,7 @@ export async function raceAction(
         ?.board.find((p) => p.id === uid);
       return update('record', {
         day: x,
+        todayOnly: x === state.arena.clock.day,
         value: field.valueAsNumber,
         revision: row?.revision || 0,
       });

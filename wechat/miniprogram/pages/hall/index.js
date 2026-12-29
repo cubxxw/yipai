@@ -26,7 +26,9 @@ const titles = {
   card: '我的好友卡',
   contact: '一拍好友',
   trial: '别撞号',
-  suggestion: '玩法推荐',
+  practice: '停在 3 秒',
+  suggestion: '玩法规则',
+  search: '搜索玩法',
 };
 const landscapes = {
   twist: 'meet',
@@ -58,6 +60,7 @@ function people(db, room) {
   const peer = opponentFor(room, db.me, db.edges);
   return {
     friends,
+    replayFriends: friends.slice(0, 3),
     canInvite:
       !!room?.host && (!room.g?.duo || (!room.sealed && room.team.length < 2)),
     opponent: peer?.status === 'friend' ? null : peer,
@@ -93,6 +96,9 @@ function recordView(records) {
   return {
     ...records,
     tabs,
+    hasRevisions: records.details.some((row) =>
+      row.edition?.startsWith('改编版'),
+    ),
     entries: records.entries.map((r) => ({
       ...r,
       key: r.id + '-' + r.seq,
@@ -109,8 +115,20 @@ function shape(db) {
   const games = db.games.map((g) => ({
     ...g,
     image: picture(g),
-    caption: (g.official && captions[g.id]) || g.desc,
+    caption:
+      (g.official && captions[g.id]) ||
+      (g.version && !g.official ? g.desc.split('，')[0] : g.desc),
   }));
+  const balance = (items) => {
+    const rest = items.length % 3;
+    const paired = rest === 1 ? 4 : rest;
+    return items.map((g, i) => ({
+      ...g,
+      wide: items.length > 3 && i >= items.length - paired,
+    }));
+  };
+  const quick = games.filter((x) => x.kind !== 'daily' && !x.duo);
+  const duos = games.filter((x) => x.duo);
   const [invitation = null, ...moreInvites] = db.invites;
   const recent = invitation ? null : db.rooms[0] || null;
   const room = db.room;
@@ -144,6 +162,7 @@ function shape(db) {
     moreInvites,
     moreRooms: recent ? db.rooms.slice(1) : db.rooms,
     ...people(db, room),
+    directCount: db.directFriends?.length || 0,
     playFriends: db.edges
       .filter((p) => p.status === 'friend')
       .map((p) => ({
@@ -160,9 +179,17 @@ function shape(db) {
     clipEnd: room?.g?.clip
       ? new Date(room.g.clip.expires).toTimeString().slice(0, 5)
       : '',
-    duos: games.filter((x) => x.duo),
+    suggestions: games.filter(
+      (g) =>
+        g.official &&
+        g.id !== room?.g?.id &&
+        ['clock', 'know', 'number'].includes(g.id),
+    ),
+    duos,
+    allGames: balance([...quick, ...duos]),
+    blend: quick.length > 3,
     daily,
-    quick: games.filter((x) => x.kind !== 'daily' && !x.duo),
+    quick: balance(quick),
     sports: games.filter((x) => x.kind === 'daily'),
     codeText: room?.code?.match(/.{1,4}/g)?.join(' ') || '',
     greeting: new Date().getHours() >= 17 ? '今晚' : '今天',
@@ -201,6 +228,10 @@ Page({
     this.fields = {};
     this.backTo = [];
     this.requestId = 0;
+    this.startQuery = q;
+    return this.startScreen(q);
+  },
+  startScreen(q) {
     if (api.web && q?.page) return this.enterHub(q.page);
     if (q?.play && q.play !== 'number') return this.suggest(q.play);
     this.initial = q?.join
@@ -216,23 +247,56 @@ Page({
               : { op: 'home' };
     if (q?.connect && this.initial.op === 'home')
       return this.openConnect(q.pin, q.resume);
-    this.load(this.initial, q?.friends ? 'friends' : undefined).then(() => {
-      if (q?.login && this.data.accountEnabled && this.data.loaded)
-        this.account();
-    });
+    if (q?.friends) this.initial = { op: 'friends' };
+    return this.load(this.initial, q?.friends ? 'friends' : undefined).then(
+      () => {
+        if (q?.login && this.data.accountEnabled && this.data.loaded)
+          this.account();
+      },
+    );
   },
   enterHub(screen) {
     this.pinHint = '';
     this.initial = { op: screen === 'records' ? 'records' : 'home' };
     return this.load(this.initial, screen);
   },
+  showPeer(e) {
+    const id = e.currentTarget.dataset.id;
+    this.setData({
+      peerId: this.data.peerId === id ? '' : id,
+      peerRooms: this.data.rooms
+        .filter((r) => r.withFriends?.includes(id))
+        .slice(0, 3),
+    });
+  },
   selectShelf(e) {
     this.setData({ shelf: e.currentTarget.dataset.shelf });
+  },
+  createHub() {
+    this.open('create');
+  },
+  protectName(leave) {
+    if (
+      this.data.screen !== 'profile' ||
+      !this.dirty ||
+      this.fields.name === this.data.me.name
+    )
+      return false;
+    this.confirm('放弃昵称修改？', '离开后将保留原来的昵称。', () => {
+      this.dirty = false;
+      this.fields = {};
+      leave();
+    });
+    return true;
   },
   visit(e) {
     if (api.web) api.visit(e.currentTarget.dataset.path);
   },
+  toggleStats() {
+    this.setData({ showStats: !this.data.showStats });
+  },
   showRecords(e) {
+    if (this.protectName(() => this.showRecords(e))) return;
     const { filter = '', offset = 0 } = e.currentTarget.dataset;
     return this.load(
       { op: 'records', filter, offset: Number(offset) },
@@ -242,6 +306,53 @@ Page({
   expandRecord(e) {
     const { key } = e.currentTarget.dataset;
     this.setData({ expanded: this.data.expanded === key ? '' : key });
+  },
+  updatedGame(e) {
+    const entry = this.data.records?.entries.find(
+      (r) => r.key === e.currentTarget.dataset.key,
+    );
+    if (!entry?.update) return;
+    const suggested = [...this.data.quick, ...this.data.duos].find(
+      (game) =>
+        game.id === entry.update.id && game.version === entry.update.version,
+    );
+    if (!suggested) return this.message('玩法已更新，请重新查看');
+    this.setData({ suggested });
+    return this.open('suggestion');
+  },
+  replayRecord(e) {
+    const entry = this.data.records?.entries.find(
+      (r) => r.key === e.currentTarget.dataset.key,
+    );
+    if (!entry?.replay) {
+      if (entry?.rematch) {
+        const create = () =>
+          this.load({
+            op: 'create',
+            game: entry.rematch,
+            version: entry.revision,
+            stamp: stamp(),
+            friends: entry.partner ? [entry.partner.id] : [],
+          });
+        if (entry.partner)
+          return this.confirm(
+            '再约「' + entry.partner.name + '」？',
+            '会开一间新房，向这位好友发送「' + entry.title + '」的站内邀请。',
+            create,
+          );
+        return create();
+      }
+      return;
+    }
+    return this.load({
+      op: 'next',
+      id: entry.id,
+      seq: entry.seq,
+      game: entry.replay,
+      version: entry.revision,
+      replay: true,
+      stamp: stamp(),
+    });
   },
   async suggest(game) {
     this.initial = { op: 'home' };
@@ -302,14 +413,33 @@ Page({
     if (this.visible)
       this.polling = setTimeout(
         () => this.poll(),
-        ['room', 'members', 'invite', 'account'].includes(this.data.screen)
-          ? 2300
-          : 4800,
+        this.data.screen === 'room' &&
+          this.data.room?.team.length > 1 &&
+          (!this.data.room.seq || this.data.room.sealed)
+          ? 900
+          : [
+                'room',
+                'members',
+                'invite',
+                'account',
+                'friends',
+                'profile',
+                'agent',
+              ].includes(this.data.screen)
+            ? 2300
+            : 4800,
       );
   },
   async poll() {
     if (!this.visible) return;
+    if (this.data.offline) return this.schedule();
     const { screen, busy, running, loaded } = this.data;
+    if (this.decision || (api.web && api.confirming?.()))
+      return this.schedule();
+    if (!busy && this.restoreRecords)
+      return this.load(this.restoreRecords, 'records');
+    if (!loaded && !busy && this.data.retryable && this.failed)
+      return this.startScreen(this.startQuery);
     if (!busy && screen === 'account') await this.pollLogin();
     if (
       !busy &&
@@ -332,6 +462,31 @@ Page({
       ].includes(screen)
     ) {
       await this.load(this.readTarget(), screen, true);
+    } else if (
+      loaded &&
+      !busy &&
+      (!running || screen === 'room') &&
+      this.data.screen === screen
+    ) {
+      // Keep an unfinished form intact when someone sends a room invite.
+      const id = this.requestId;
+      try {
+        const { invites } = await api.call({
+          op: 'inbox',
+          watch: screen === 'room' ? this.data.room?.id : undefined,
+        });
+        const invitation = invites[0] || null;
+        if (
+          !running &&
+          this.visible &&
+          id === this.requestId &&
+          this.data.screen === screen &&
+          JSON.stringify(invitation) !== JSON.stringify(this.data.invitation)
+        )
+          this.setData({ invitation });
+      } catch {
+        /* normal polling retries after reconnect */
+      }
     }
     this.schedule();
   },
@@ -345,6 +500,7 @@ Page({
         filter: this.data.records?.filter || '',
         offset: this.data.records?.offset || 0,
       };
+    if (screen === 'friends') return { op: 'friends' };
     if (screen === 'preview') return this.pendingInvite;
     if (screen === 'contact')
       return { op: 'see-friend', card: this.contactCard };
@@ -365,6 +521,8 @@ Page({
   async load(b, screen, silent = false) {
     if (!silent && this.data.busy) return;
     const id = ++this.requestId;
+    this.restoreRecords = null;
+    this.recordRequest = b.op === 'records' ? { id, query: b } : null;
     const pick =
       b.op === 'first-number' ||
       b.op === 'join-number' ||
@@ -373,11 +531,18 @@ Page({
       this.setData({
         busy: true,
         error: '',
+        fieldError: '',
         copied: '',
         picking: pick ? b.value : null,
       });
     try {
       const db = await api.call(b);
+      if (id === this.requestId && b.op === 'records' && this.data.offline) {
+        this.restoreRecords = b;
+        this.sig = '';
+        this.setData({ records: null, expanded: '', busy: false });
+        return;
+      }
       if (
         id !== this.requestId ||
         (silent && (this.dirty || this.data.running))
@@ -394,6 +559,7 @@ Page({
         this.backTo = [];
         this.failed = null;
       }
+      this.startQuery = null;
       if (db.contact) this.contactCard = b.card;
       if (screen === 'register' && (!db.guest || !this.data.accountEnabled))
         screen = 'profile';
@@ -454,6 +620,13 @@ Page({
       if (movieChanged) this.clearMovie();
       this.setData({
         ...payload,
+        peerId: target === 'friends' && !reset ? this.data.peerId || '' : '',
+        peerRooms:
+          target === 'friends' && !reset
+            ? db.rooms
+                .filter((r) => r.withFriends?.includes(this.data.peerId))
+                .slice(0, 3)
+            : [],
         manual:
           !reset && !db.room?.delegated && !db.room?.done && !!this.data.manual,
         ...(movieChanged ? { videoURL: '', clipError: '' } : {}),
@@ -502,6 +675,13 @@ Page({
       if (payload.canInvite || target === 'card')
         wx.showShareMenu({ menus: ['shareAppMessage'] });
       else wx.hideShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
+      if (
+        api.web &&
+        this.data.justRecovered &&
+        this.data.accountEnabled &&
+        !silent
+      )
+        this.offerRecovery();
       if (roomGone) this.message('房间已关闭或你已退出');
     } catch (e) {
       if (id !== this.requestId) return;
@@ -517,16 +697,43 @@ Page({
       }
       // A changed round needs a new decision. Never carry a pick or edited
       // nickname into a refreshed invitation without another tap.
+      if (b.op === 'next' && e.status === 409 && this.data.room?.id === b.id) {
+        this.setData({ busy: false });
+        if (['custom', 'twist', 'metric'].includes(this.data.screen)) {
+          return this.confirm(
+            '另开一间房？',
+            '原房间已变化。另开会保留这次的内容，朋友需要重新加入。取消可继续编辑。',
+            () => {
+              const { id, seq, replay, ...draft } = b;
+              this.load({ ...draft, op: 'create', stamp: stamp() });
+            },
+          );
+        }
+        this.message(e.message);
+        return this.load({ op: 'room', id: b.id });
+      }
       if (b.op === 'join-number' && e.status === 409) {
         this.setData({ busy: false, picking: null });
         this.message(e.message);
         return this.load(this.pendingInvite);
+      }
+      if (
+        !silent &&
+        e.status >= 400 &&
+        e.status < 500 &&
+        ((b.op === 'confirm-device' && this.data.screen === 'agent') ||
+          (b.op === 'preview' && this.data.screen === 'join') ||
+          (b.op === 'friend' && !b.id && this.data.screen === 'friends'))
+      ) {
+        this.failed = null;
+        return this.setData({ busy: false, fieldError: e.message, error: '' });
       }
       if (!silent) this.failed = { b, screen };
       // If the response was lost, replay the same stamp on Retry. Creating
       // another first-number request here could open two rooms for one tap.
       const unsure = pick && (!e.status || e.status >= 500);
       this.setData({
+        retryable: !e.status || e.status >= 500,
         error: unsure
           ? '还没确认出牌结果，请重试'
           : e.message || '连接中断，请重试',
@@ -534,10 +741,12 @@ Page({
         picking: unsure ? b.value : null,
       });
     } finally {
+      if (this.recordRequest?.id === id) this.recordRequest = null;
       this.schedule();
     }
   },
   retry() {
+    if (!this.data.loaded) return this.startScreen(this.startQuery);
     if (this.failed) return this.load(this.failed.b, this.failed.screen);
     return this.reload();
   },
@@ -551,6 +760,15 @@ Page({
   },
   open(screen, remember = true) {
     if (this.data.busy) return;
+    this.restoreRecords = null;
+    if (screen === 'practice') {
+      this.registrationDraft =
+        this.data.screen === 'register' ? this.fields.nickname : undefined;
+    }
+    const nickname =
+      this.data.screen === 'practice' && screen === 'register'
+        ? this.registrationDraft
+        : undefined;
     this.requestId++;
     this.cancelTimer();
     if (remember) this.backTo.push(this.data.screen);
@@ -577,6 +795,10 @@ Page({
       );
     this.fields = {};
     this.dirty = false;
+    if (nickname != null) {
+      this.fields.nickname = nickname;
+      this.dirty = true;
+    }
     this.failed = null;
     const pinHint =
       screen === 'agent' && !this.data.agent ? this.pinHint || '' : '';
@@ -586,6 +808,9 @@ Page({
     }
     this.setData({
       screen,
+      fieldError: '',
+      practiceResult: '',
+      practiceHint: '',
       copied: '',
       picking: null,
       pinHint,
@@ -603,6 +828,7 @@ Page({
   },
   // WXML is shared. Only the browser adapter supplies device sign-in.
   account() {
+    if (this.protectName(() => this.account())) return;
     if (api.web && this.data.accountEnabled) return this.openAccount();
   },
   accountChoice(e) {
@@ -612,22 +838,49 @@ Page({
     this.setData({ roomsExpanded: !this.data.roomsExpanded });
   },
   nav(e) {
+    if (this.protectName(() => this.nav(e))) return;
+    if (e.currentTarget.dataset.to === 'friends')
+      return this.load({ op: 'friends' }, 'friends');
+    if (e.currentTarget.dataset.to === 'search') this.searchGames('');
     this.open(e.currentTarget.dataset.to);
   },
   back() {
+    if (this.protectName(() => this.back())) return;
     if (this.data.busy) return;
+    if (this.data.screen === 'room' && this.data.running)
+      return this.confirm(
+        '停止本次计时？',
+        '返回大厅会停止计时，不会提交成绩。',
+        () => this.home(),
+      );
+    if (
+      this.data.screen === 'room' &&
+      this.data.match?.kind === 'clock' &&
+      !this.data.room.done &&
+      !this.data.room.sealed
+    )
+      return this.confirm(
+        '先回大厅？',
+        '尚未计时。房间会保留，你可以随时回来继续。',
+        () => this.home(),
+      );
     if (this.data.screen === 'account') return this.accountBack();
     if (this.data.screen === 'agent') this.pinHint = '';
     if (this.data.screen === 'card')
       return this.load({ op: 'home' }, 'friends');
-    if (['contact', 'trial', 'suggestion'].includes(this.data.screen))
-      return this.home();
+    if (['contact', 'trial'].includes(this.data.screen)) return this.home();
     const prev = this.backTo.pop();
+    if (this.data.screen === 'members' && this.data.room)
+      return this.load({ op: 'room', id: this.data.room.id, watch: true });
     if (prev === 'alerts' && this.alertTarget) {
       const target = this.alertTarget;
       return this.load(target, 'alerts').then(() => {
         if (this.data.screen === 'alerts') this.backTo = [target.op];
       });
+    }
+    if (prev === 'records') {
+      this.setData({ records: null, expanded: '' });
+      return this.load({ op: 'records' }, 'records');
     }
     if (prev && prev !== 'room') {
       if (prev === 'preview' || prev === 'contact')
@@ -645,6 +898,7 @@ Page({
   field(e) {
     this.fields[e.currentTarget.dataset.field] = e.detail.value.trim();
     this.dirty = true;
+    if (this.data.fieldError) this.setData({ fieldError: '' });
     if (!this.data.busy) this.requestId++;
     if (this.data.screen === 'alerts' && !this.data.editingPlan)
       this.setData({ editingPlan: true });
@@ -675,8 +929,41 @@ Page({
     if (friend && this.data.room?.invited.includes(friend))
       this.message('已发送站内邀请');
   },
+  searchGames(value) {
+    const term = value.trim().toLowerCase();
+    const { quick, duos, sports } = this.data;
+    const matches = [...quick, ...duos, ...sports].filter((g) =>
+      [
+        g.title,
+        g.desc,
+        g.caption,
+        g.author,
+        g.duo ? '双人' : g.kind === 'daily' ? '七天赛' : '快玩',
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(term),
+    );
+    this.setData({ query: value, matches });
+  },
+  searchInput(e) {
+    this.searchGames(e.detail.value);
+  },
   game(e) {
     const { game, version } = e.currentTarget.dataset;
+    if (
+      ['home', 'search'].includes(this.data.screen) &&
+      game !== 'metric' &&
+      game !== 'custom'
+    ) {
+      const { quick, duos, sports } = this.data;
+      const suggested = [...quick, ...duos, ...sports].find(
+        (g) => g.id === game,
+      );
+      if (!suggested) return this.message('玩法已更新，请重新选择');
+      this.setData({ suggested });
+      return this.open('suggestion');
+    }
     if (
       ['twist', 'exam', 'reel'].includes(game) &&
       this.data.room?.team.length > 2
@@ -693,18 +980,19 @@ Page({
         op: room ? 'next' : 'create',
         id: room?.id,
         seq: room?.seq,
+        // Another player can reopen a finished timer before this tap arrives.
+        replay: !!room?.sealed,
         stamp: stamp(),
         ...data,
       });
-    if (
-      room?.seq &&
-      !room.sealed &&
-      room.g.kind !== 'daily' &&
-      room.played.length
-    ) {
+    if (room?.seq && !room.sealed && room.g.kind !== 'daily') {
       return this.confirm(
         '换一个游戏？',
-        '这局还有人没完成，换游戏后本局不计胜负。',
+        room.played.length
+          ? '这局还有人没完成，换游戏后本局不计胜负。'
+          : '还没有人出手。换游戏后仍是第 ' +
+              (room.g.roundNumber || room.seq) +
+              ' 局，不计入战绩。',
         start,
       );
     }
@@ -952,10 +1240,58 @@ Page({
   toggleRule() {
     this.setData({ low: !this.data.low });
   },
+  declineGame(e) {
+    const { id, seq } = this.data.room;
+    return this.load({
+      op: 'decline-game',
+      id,
+      seq,
+      game: e.currentTarget.dataset.game,
+    });
+  },
+  suggestGame(e) {
+    const room = this.data.room;
+    const game = e.currentTarget.dataset.game;
+    return this.load({
+      op: 'suggest-game',
+      seq: room.seq,
+      id: room.id,
+      game: room.vote === game ? '' : game,
+    });
+  },
+  suggestAgain() {
+    const room = this.data.room;
+    return this.load({
+      op: 'suggest-again',
+      id: room.id,
+      seq: room.seq,
+      on: !room.requested,
+    });
+  },
   again() {
     const g = this.data.room.g;
     if (g.id === 'twist') return this.editTwist();
     if (g.id === 'custom' || g.agentCard) return this.open('custom');
+    if (g.version && !g.official) {
+      const current = this.data.quick.find((item) => item.id === g.id);
+      if (!current) return this.message('玩法已下架，请换个游戏');
+      if (current.version !== g.version) {
+        return this.confirm(
+          '使用新版规则？',
+          '上一局是 v' +
+            g.version +
+            '。将按「' +
+            current.title +
+            '」v' +
+            current.version +
+            ' 开局。' +
+            current.desc +
+            '。',
+          () => this.start({ game: g.id, version: current.version }),
+        );
+      }
+      return this.start({ game: g.id, version: g.version });
+    }
     return this.start({ game: g.id });
   },
   room(e) {
@@ -967,13 +1303,22 @@ Page({
       .replace(/[ -]/g, '')
       .toUpperCase();
     if (!/^[0-9A-F]{12}$/.test(code))
-      return this.message('请输入 12 位房间码或邀请链接');
-    return this.load({ op: 'preview', code });
+      return this.setData({ fieldError: '请输入 12 位房间码或邀请链接' });
+    return this.load({ op: 'preview', code, typed: !raw.includes('invite=') });
   },
   accept(e) {
     if (this.data.picking != null) return;
     const id = e.currentTarget.dataset.id;
-    if (id) return this.load({ op: 'enter', id });
+    if (id) {
+      const enter = () => this.load({ op: 'enter', id });
+      if (this.dirty || this.data.accountState?.mode === 'backup')
+        return this.confirm(
+          '加入新房间？',
+          '当前页面未保存的内容会丢失。',
+          enter,
+        );
+      return enter();
+    }
     return this.load({
       ...this.pendingInvite,
       op: 'enter',
@@ -993,7 +1338,15 @@ Page({
     });
   },
   decline(e) {
-    return this.load({ op: 'decline', id: e.currentTarget.dataset.id });
+    if (this.data.screen === 'home')
+      return this.load({ op: 'decline', id: e.currentTarget.dataset.id });
+    const id = e.currentTarget.dataset.id;
+    return api
+      .call({ op: 'decline', id })
+      .then(() => {
+        if (this.data.invitation?.id === id) this.setData({ invitation: null });
+      })
+      .catch((err) => this.message(err.message));
   },
   invite(e) {
     return this.load(
@@ -1006,12 +1359,36 @@ Page({
     );
   },
   confirm(title, content, fn) {
+    if (this.decision) return;
+    // A consent belongs to the exact player, request, round and Agent shown.
+    const context = () => {
+      const { me, screen, room, match, agent } = this.data;
+      return [
+        this.requestId,
+        me?.id,
+        screen,
+        room?.id,
+        room?.seq,
+        match?.contest,
+        agent?.id,
+      ];
+    };
+    const scope = context();
+    this.decision = scope;
+    const release = () => {
+      if (this.decision === scope) this.decision = null;
+    };
     return wx.showModal({
       title,
       content,
       success: (r) => {
-        if (r.confirm) fn();
+        const active =
+          this.decision === scope &&
+          context().every((entry, i) => scope[i] === entry);
+        release();
+        if (r.confirm && active) fn();
       },
+      fail: release,
     });
   },
   rotate() {
@@ -1025,8 +1402,10 @@ Page({
     const { id, host } = this.data.room;
     this.confirm(
       host ? '解散房间？' : '离开房间？',
-      (host ? '所有人将无法再进入。' : '下次需要重新加入。') +
-        '已经参加的每日赛会单独保留。',
+      (host
+        ? '所有人都将无法进入、回看或从记录复玩。仍可从朋友页发起新邀请。'
+        : '离开后，你将无法回看这个房间的历史对局。') +
+        '已参加的每日赛会保留。',
       () => this.load({ op: 'leave', id }),
     );
   },
@@ -1113,7 +1492,8 @@ Page({
       const card = /#friend=([a-f\d]{32})$/i.exec(this.fields.friend || '');
       if (card) return this.load({ op: 'see-friend', card: card[1] });
     }
-    if (!id && !this.fields.friend) return this.message('请填写好友码');
+    if (!id && !this.fields.friend)
+      return this.setData({ fieldError: '请填写好友码' });
     return go();
   },
   copy(e) {
@@ -1139,15 +1519,22 @@ Page({
                   ? this.data.room.code
                   : this.url();
     const link = !kind || kind === 'friendLink';
+    const guidance = kind === 'skill' || kind === 'access';
+    const screen = this.data.screen;
     wx.setClipboardData({
       data: text,
       success: () => {
         if (link) this.markCopied(kind || 'invite', text);
-        else this.message('已复制');
+        else if (guidance && this.data.screen === screen) {
+          this.setData({ copied: kind });
+          this.message('已复制，发给自己的助手');
+        } else this.message('已复制');
       },
       fail: () => {
         this.setData({ copied: '' });
         if (link && api.web) return api.manualCopy(text, !!kind);
+        if (guidance && api.web && this.data.screen === screen)
+          return api.manualInstruction(text);
         this.message(!kind ? '复制失败，请使用房间码' : '未能复制，请重试');
       },
     });
@@ -1210,20 +1597,58 @@ Page({
     };
   },
   cancelTimer() {
+    clearTimeout(this.ticker);
     this.since = 0;
     if (this.data.running) this.setData({ running: false });
   },
   timer() {
-    if (this.data.busy) return;
+    if (
+      this.data.busy ||
+      (this.data.offline && this.data.screen !== 'practice')
+    )
+      return;
     if (this.since) {
+      clearTimeout(this.ticker);
       const t = Date.now() - this.since;
       this.since = 0;
+      if (this.data.screen === 'practice') {
+        const diff = Math.abs(t - 3000);
+        const distance =
+          diff >= 1000 ? (diff / 1000).toFixed(3) + ' 秒' : diff + ' 毫秒';
+        return this.setData({
+          running: false,
+          practiceResult: (Math.max(0, t) / 1000).toFixed(3) + ' 秒',
+          practiceHint: diff
+            ? (t > 3000 ? '晚了 ' : '早了 ') + distance
+            : '正好 3 秒！',
+        });
+      }
       this.setData({ running: false });
       return this.play(Math.max(0, t));
     }
     this.requestId++;
     this.since = Date.now();
-    this.setData({ running: true, error: '' });
+    if (this.data.screen === 'room' || api.web) {
+      const visible =
+        this.data.screen === 'practice'
+          ? 800
+          : this.data.match.config.visible * 1000;
+      const tick = () => {
+        if (!this.since) return;
+        const ms = Date.now() - this.since;
+        if (ms >= visible) return this.setData({ elapsed: '···' });
+        this.setData({ elapsed: (ms / 1000).toFixed(3) });
+        this.ticker = setTimeout(tick, 65);
+      };
+      this.ticker = setTimeout(tick, 65);
+    }
+    this.setData({
+      elapsed: '0.000',
+      running: true,
+      error: '',
+      practiceResult: '',
+      practiceHint: '',
+    });
   },
   choose(e) {
     if (this.data.picking != null) return;
@@ -1258,6 +1683,7 @@ Page({
     );
   },
   reports() {
+    if (this.protectName(() => this.reports())) return;
     if (api.web) api.reports();
   },
   enroll() {
@@ -1270,6 +1696,7 @@ Page({
     return this.competition('record', {
       value,
       day: this.data.daily.day,
+      todayOnly: true,
       revision: this.data.daily.revision,
     });
   },
@@ -1359,7 +1786,10 @@ Page({
     this.setData({ enteringCode: true });
   },
   connect() {
-    if (!this.fields.pin) return this.message('请填写连接码');
+    const code = (this.fields.pin || '').replace(/[ -]/g, '').toUpperCase();
+    const room = this.data.room?.id;
+    if (!/^[A-F0-9]{10}$/i.test(code))
+      return this.setData({ fieldError: '请输入助手刚申请的 10 位连接码' });
     this.confirm(
       '连接个人 Agent？',
       '正在连接玩家「' +
@@ -1369,8 +1799,8 @@ Page({
         this.load(
           {
             op: 'confirm-device',
-            code: this.fields.pin,
-            room: this.data.room?.id,
+            code,
+            room,
           },
           'agent',
         ).then(() => {
@@ -1389,6 +1819,12 @@ Page({
       '会同时撤销跟赛、代邀权限，清除待确认邀请。',
       () => this.load({ op: 'unpair' }, 'agent'),
     );
+  },
+  toggleInvites() {
+    this.setData({ showInvites: !this.data.showInvites });
+  },
+  togglePrompt() {
+    this.setData({ showPrompt: !this.data.showPrompt });
   },
   copySuggestions() {
     wx.setClipboardData({
@@ -1429,7 +1865,10 @@ Page({
         },
         'agent',
       );
-    if (friend.direct) return update();
+    if (friend.direct)
+      return update().then(() => {
+        if (!this.data.error) this.message('已改为每次由你确认');
+      });
     this.confirm(
       '允许直接约' + friend.name + '？',
       agent.name +

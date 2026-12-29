@@ -225,12 +225,19 @@ test('play discovery, approval and direct friend invitations through two MCP tra
   const second = await priv.call('invite', twist);
   assert.equal(second.state, 'sent');
   assert.deepEqual(second, await priv.call('invite', twist));
+  const receipts = (await A.hall({ op: 'home' })).sentInvites;
+  assert.equal(receipts[0].progress, '未加入');
+  assert(!JSON.stringify(receipts).includes(twist.challenge.question));
   const invited = await peer.call('discover');
   assert.equal(invited.inbox.length, 1);
   assert(!JSON.stringify(invited).includes(twist.challenge.question));
   const pairRoom = (
     await B.hall({ op: 'enter', id: second.open.split('=')[1] })
   ).room;
+  assert.equal(
+    (await A.hall({ op: 'home' })).sentInvites[0].progress,
+    '已加入',
+  );
   assert.equal(pairRoom.g.prompt, twist.challenge.question);
   assert(!pairRoom.g.answer);
   assert.deepEqual((await peer.call('desk')).duels, []);
@@ -290,6 +297,7 @@ test('play discovery, approval and direct friend invitations through two MCP tra
     true,
   );
   await A.hall({ op: 'social', on: false });
+  assert.deepEqual((await A.hall({ op: 'home' })).sentInvites, []);
   assert(!(await priv.call('discover', { destination: 'records' })).records);
   assert(!(await priv.call('discover')).friends);
   await priv.call('invite', request, true);
