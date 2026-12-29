@@ -115,7 +115,24 @@ try {
   assert.equal(await a.inputValue('#title'), '流星经过两秒半');
   await a.bringToFront();
   assert.equal(await a.evaluate(() => document.activeElement.id), 'title');
+  let resume;
+  const gate = new Promise((resolve) => {
+    resume = resolve;
+  });
+  await a.route(
+    '**/api/save',
+    async (route) => {
+      await gate;
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await press(a, 'save');
+  await a.locator('main[inert][aria-busy="true"]').waitFor();
+  await a.evaluate(() => document.getElementById('title').focus());
+  await a.keyboard.type('forbidden');
+  assert.equal(await a.inputValue('#title'), '流星经过两秒半');
+  resume();
   await a.locator('.workshop .my-work').waitFor();
   const edit = await a
     .locator('.my-work a[href^="#/edit/"]')

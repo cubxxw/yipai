@@ -147,6 +147,10 @@ try {
       '先不保存',
     );
   }
+  await cold.evaluate(() => history.back());
+  await cold.getByText('放弃昵称修改？').waitFor();
+  await cold.locator('dialog.decision button[value=yes]').click();
+  await cold.waitForSelector('.friends');
   await cold.close();
   await check(p, 'home', 'small');
   await click(p, '[data-to=search]');

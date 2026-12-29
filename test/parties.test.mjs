@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { platform } from '../server.mjs';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import presentation from '../wechat/miniprogram/utils/round.js';
 
 test('rooms survive game changes, hold sealed choices and share the existing friend, Agent and league records', async () => {
@@ -384,6 +384,40 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     const latest = (await a(records)).records.entries[0];
     assert.equal(latest.roundNumber, 2);
     assert.equal(latest.seq, 3);
+
+    const fresh = (
+      await b({ op: 'create', game: 'clock', stamp: randomUUID() })
+    ).room;
+    const table = (
+      await b({
+        op: 'next',
+        id: fresh.id,
+        seq: 1,
+        game: 'number',
+        stamp: randomUUID(),
+      })
+    ).room;
+    const seat = { authorization: 'Table ' + randomBytes(32).toString('hex') };
+    const invite = table.code;
+    const tablePreview = await call('table', { op: 'view', invite }, seat);
+    const hand = await call(
+      'table',
+      {
+        op: 'pick',
+        invite,
+        seq: tablePreview.seq,
+        ref: tablePreview.ref,
+        value: 5,
+      },
+      seat,
+    );
+    assert.equal(hand.seq, 2);
+    assert.equal(hand.roundNumber, 1);
+    assert.equal(hand.roundNumber, table.g.roundNumber);
+    await b({ op: 'play', id: table.id, seq: 2, value: 3 });
+    const result = await call('table', { op: 'view', invite }, seat);
+    assert.equal(result.phase, 'result');
+    assert.equal(result.roundNumber, 1);
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });

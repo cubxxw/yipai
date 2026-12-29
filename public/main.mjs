@@ -1623,6 +1623,11 @@ async function act(a, x, btn) {
     case 'publish': {
       const ep = serial;
       const definition = preview || !$('.form') ? editing.definition : read();
+      const editorPane = $('main');
+      const label = [...btn.childNodes];
+      editorPane.inert = true;
+      editorPane.setAttribute('aria-busy', 'true');
+      btn.textContent = a === 'publish' ? '发布中…' : '保存中…';
       try {
         await request('save', {
           ...(a === 'save-copy' ? {} : editing),
@@ -1643,6 +1648,10 @@ async function act(a, x, btn) {
                 b('save-copy', '另存草稿', 'primary'),
             ),
         );
+      } finally {
+        editorPane.inert = false;
+        editorPane.removeAttribute('aria-busy');
+        btn.replaceChildren(...label);
       }
       if (ep !== serial) return;
       unsavedRules = false;
@@ -1708,8 +1717,8 @@ window.addEventListener('beforeunload', (event) => {
 });
 window.onhashchange = (event) => {
   if (!unsavedRules) return navigate();
-  history.replaceState(history.state, '', event.oldURL);
-  leaveEditor(() => location.assign(event.newURL));
+  history.pushState(history.state, '', event.oldURL);
+  leaveEditor(() => history.back());
 };
 let updating = false;
 setInterval(async () => {

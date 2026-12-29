@@ -592,8 +592,8 @@ window.addEventListener('hashchange', (event) => {
     appPage.dirty &&
     appPage.fields.name !== appPage.data.me.name
   ) {
-    history.replaceState(history.state, '', event.oldURL);
-    appPage.protectName(() => location.assign(event.newURL));
+    history.pushState(history.state, '', event.oldURL);
+    appPage.protectName(() => history.back());
     return;
   }
   const q = invite();
