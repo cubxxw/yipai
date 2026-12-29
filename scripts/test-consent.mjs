@@ -3,7 +3,7 @@ export async function acceptTestDecisions(page) {
   await page.addInitScript(() => {
     new MutationObserver(() => {
       const approve = document.querySelector(
-        'dialog.decision[open] button[value=yes]',
+        'dialog.decision:not(.replacement)[open] button[value=yes]',
       );
       if (approve) approve.click();
     }).observe(document, { childList: true, subtree: true });

@@ -146,6 +146,7 @@ function shape(db) {
     moreInvites,
     moreRooms: recent ? db.rooms.slice(1) : db.rooms,
     ...people(db, room),
+    directCount: db.directFriends?.length || 0,
     playFriends: db.edges
       .filter((p) => p.status === 'friend')
       .map((p) => ({
@@ -163,7 +164,10 @@ function shape(db) {
       ? new Date(room.g.clip.expires).toTimeString().slice(0, 5)
       : '',
     suggestions: games.filter(
-      (g) => g.official && ['clock', 'know', 'number'].includes(g.id),
+      (g) =>
+        g.official &&
+        g.id !== room?.g?.id &&
+        ['clock', 'know', 'number'].includes(g.id),
     ),
     duos: games.filter((x) => x.duo),
     daily,
@@ -252,6 +256,9 @@ Page({
   },
   visit(e) {
     if (api.web) api.visit(e.currentTarget.dataset.path);
+  },
+  toggleStats() {
+    this.setData({ showStats: !this.data.showStats });
   },
   showRecords(e) {
     const { filter = '', offset = 0 } = e.currentTarget.dataset;
@@ -357,17 +364,21 @@ Page({
     if (this.visible)
       this.polling = setTimeout(
         () => this.poll(),
-        [
-          'room',
-          'members',
-          'invite',
-          'account',
-          'friends',
-          'profile',
-          'agent',
-        ].includes(this.data.screen)
-          ? 2300
-          : 4800,
+        this.data.screen === 'room' &&
+          this.data.room?.team.length > 1 &&
+          (!this.data.room.seq || this.data.room.sealed)
+          ? 900
+          : [
+                'room',
+                'members',
+                'invite',
+                'account',
+                'friends',
+                'profile',
+                'agent',
+              ].includes(this.data.screen)
+            ? 2300
+            : 4800,
       );
   },
   async poll() {
@@ -615,6 +626,13 @@ Page({
       if (payload.canInvite || target === 'card')
         wx.showShareMenu({ menus: ['shareAppMessage'] });
       else wx.hideShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
+      if (
+        api.web &&
+        this.data.justRecovered &&
+        this.data.accountEnabled &&
+        !silent
+      )
+        this.offerRecovery();
       if (roomGone) this.message('房间已关闭或你已退出');
     } catch (e) {
       if (id !== this.requestId) return;
@@ -1153,6 +1171,7 @@ Page({
     const game = e.currentTarget.dataset.game;
     return this.load({
       op: 'suggest-game',
+      seq: room.seq,
       id: room.id,
       game: room.vote === game ? '' : game,
     });
@@ -1489,11 +1508,13 @@ Page({
       this.since = 0;
       if (this.data.screen === 'practice') {
         const diff = Math.abs(t - 3000);
+        const distance =
+          diff >= 1000 ? (diff / 1000).toFixed(3) + ' 秒' : diff + ' 毫秒';
         return this.setData({
           running: false,
           practiceResult: (Math.max(0, t) / 1000).toFixed(3) + ' 秒',
           practiceHint: diff
-            ? (t > 3000 ? '晚了 ' : '早了 ') + diff + ' 毫秒'
+            ? (t > 3000 ? '晚了 ' : '早了 ') + distance
             : '正好 3 秒！',
         });
       }
@@ -1502,8 +1523,11 @@ Page({
     }
     this.requestId++;
     this.since = Date.now();
-    if (this.data.screen === 'room') {
-      const visible = this.data.match.config.visible * 1000;
+    if (this.data.screen === 'room' || api.web) {
+      const visible =
+        this.data.screen === 'practice'
+          ? 800
+          : this.data.match.config.visible * 1000;
       const tick = () => {
         if (!this.since) return;
         const ms = Date.now() - this.since;

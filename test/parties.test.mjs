@@ -84,6 +84,10 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     await b(vote, 409);
     assert.equal((await b({ op: 'room', id: lobby.id })).room.vote, '');
     await a({ op: 'leave', id: lobby.id });
+    assert.match(
+      (await d({ op: 'preview', code: lobby.code, typed: true }, 404)).error,
+      /已解散/,
+    );
     const create = {
       op: 'create',
       stamp: randomUUID(),
@@ -151,6 +155,13 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     await d(ask, 403);
     await b(ask);
     assert((await a(read)).room.wantsMore);
+    const switchGame = { op: 'suggest-game', id, seq: 1, game: 'number' };
+    await b({ ...switchGame, seq: 0 }, 409);
+    await b({ ...switchGame, game: 'clock' }, 400);
+    assert(!(await b(switchGame)).room.requested);
+    assert.equal((await a(read)).room.proposedGames[0].id, 'number');
+    await b(ask);
+    assert.equal((await a(read)).room.proposals, '');
     assert(!(await b({ ...ask, on: false })).room.requested);
     await b(ask);
     const next = {
@@ -276,7 +287,7 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
     await a({ op: 'track', id, seq: 4, on: false });
     assert.equal((await agent('arena')).competitions.length, 0);
     await a({ op: 'rotate', id });
-    await d({ op: 'enter', code }, 404);
+    assert.match((await d({ op: 'enter', code }, 404)).error, /已更新/);
     await a({ ...next, seq: 4, game: 'clock', stamp: randomUUID() });
     server.close();
     server = launch();
@@ -327,6 +338,8 @@ test('rooms survive game changes, hold sealed choices and share the existing fri
       percent: 100,
     });
     assert.equal((await d({ op: 'records' })).records.duel.losses, 1);
+    assert.equal(total.details[0].percent, 100);
+    assert.equal(total.details[0].title, total.entries[0].title);
     assert.equal(total.entries[0].partner, null);
     const retry = await d(accept);
     assert.deepEqual(retry.room.rows, pairResult.room.rows);

@@ -313,6 +313,20 @@ test('a pre-upgrade player keeps their records and can retire the original brows
       headers,
     );
     assert.equal(devices.devices.length, 1);
+    const rename = {
+      op: 'rename-device',
+      player: 'original',
+      name: '我的电脑',
+    };
+    await a('account', { ...rename, id: 'unknown' }, 404, headers);
+    const renamed = await a(
+      'account',
+      { ...rename, id: devices.devices[0].id },
+      200,
+      headers,
+    );
+    assert.equal(renamed.devices[0].label, rename.name);
+    assert.equal(renamed.devices[0].device, devices.devices[0].device);
     const check = new DatabaseSync(file, { readOnly: true });
     assert.equal(check.prepare('SELECT token FROM people').get().token, null);
     assert.ok(

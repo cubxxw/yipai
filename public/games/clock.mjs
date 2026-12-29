@@ -4,10 +4,7 @@ import { comparison, errorMs } from '../shared/registry.mjs';
 const sec = (ms) => (ms / 1000).toFixed(3);
 export const elapsed = (ms) => (ms >= 1000 ? sec(ms) + ' 秒' : ms + ' 毫秒');
 const digits = (value) => '<b>' + esc(value) + '</b>';
-const ticks = Array.from(
-  { length: 60 },
-  (_, i) => '<i style="--angle:' + i * 6 + 'deg"></i>',
-).join('');
+import { dialFace } from '../shared/dial.mjs';
 
 export function renderDial(root, game, finish, benchmark) {
   const target = game.config.seconds;
@@ -24,9 +21,9 @@ export function renderDial(root, game, finish, benchmark) {
     '</div>' +
     '<button type="button" class="timepad" aria-label="' +
     esc(hint) +
-    '" aria-keyshortcuts="Space Enter"><span class="rim" aria-hidden="true">' +
-    ticks +
-    '<svg viewBox="0 0 24 24"><path d="m12 0 3.45 7.96 8.55.76-6.5 5.72L19.4 23 12 18.5 4.6 23l1.9-8.56L0 8.72l8.55-.76Z"/></svg></span><strong>0.000</strong><span class="grip">开始计时</span></button></div>';
+    '" aria-keyshortcuts="Space Enter">' +
+    dialFace +
+    '</button></div>';
   const button = root.querySelector('.timepad'),
     display = button.querySelector('strong'),
     grip = button.querySelector('.grip');
@@ -48,7 +45,7 @@ export function renderDial(root, game, finish, benchmark) {
     start = performance.now();
     button.classList.add('held');
     grip.textContent = '点我停下';
-    button.setAttribute('aria-label','点我停下');
+    button.setAttribute('aria-label', '点我停下');
     update();
   }
   function cancel() {
@@ -57,7 +54,7 @@ export function renderDial(root, game, finish, benchmark) {
     cancelAnimationFrame(raf);
     display.textContent = '0.000';
     grip.textContent = '开始计时';
-    button.setAttribute('aria-label',hint);
+    button.setAttribute('aria-label', hint);
     button.classList.remove('held');
   }
   function end(key) {
@@ -70,7 +67,9 @@ export function renderDial(root, game, finish, benchmark) {
     finish({ ms });
   }
   // Native buttons synthesize clicks for Space, Enter and assistive input.
-  button.onkeydown = e => {if (e.repeat && [' ','Enter'].includes(e.key)) e.preventDefault();};
+  button.onkeydown = (e) => {
+    if (e.repeat && [' ', 'Enter'].includes(e.key)) e.preventDefault();
+  };
   button.onclick = () => {
     if (held === null) begin('click');
     else end('click');

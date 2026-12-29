@@ -32,8 +32,13 @@ const accountPage = {
       }
     }
   },
-  laterBackup() {
+  offerRecovery() {
     this.setData({ justRecovered: false });
+    this.confirm(
+      '账号已找回',
+      '旧码已失效。请生成新码并安全保存。稍后可在「我的 → 登录与同步」补办。',
+      () => this.openAccount('backup'),
+    );
   },
   restoreHere() {
     this.open('account');
@@ -86,6 +91,21 @@ const accountPage = {
       name +
       '」的记录不会合并。要保留访问权限，请先保存找回码或登录另一台设备。';
     switch (action) {
+      case 'editName': {
+        const device = state?.devices?.find((d) => d.id === id);
+        if (!device) return;
+        this.fields = { deviceName: device.label || '' };
+        return this.setData({
+          accountState: { ...device, mode: 'editName' },
+          loginError: '',
+        });
+      }
+      case 'rename':
+        if (!this.fields.deviceName) return this.message('请填写设备名');
+        return run('rename-device', {
+          id: state.id,
+          name: this.fields.deviceName,
+        });
       case 'add':
       case 'restore':
         this.fields = {};
@@ -111,7 +131,7 @@ const accountPage = {
           '生成一次性找回码？',
           '原找回码会立即失效。请将新码存入密码管理器，不要发给任何人或 Agent。',
           () => {
-            if (this.data.screen === 'welcome' || this.data.justRecovered) {
+            if (this.data.screen === 'welcome') {
               this.open('account');
               this.setData({ accountState: null });
             }

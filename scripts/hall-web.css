@@ -646,8 +646,9 @@ textarea.question-input:focus { outline: 2px solid #ffda66; outline-offset: 1px;
 .decision button[value=yes] {background:#ffda62;color:#101c35}
 .decision button:focus-visible {outline:3px solid #ffda62;outline-offset:4px}
 body:has(.decision[open]) {overflow:hidden}
-.web .recovery-note {background:#1b3156;padding:16px 18px 6px;border-radius:18px;margin:12px 0}
-.web .recovery-note .flex {justify-content:space-between;margin-top:6px}
+.decision.replacement button[value=yes] {flex:1.85;white-space:nowrap}
+.web .device-name {display:block;text-align:left;min-height:52px;width:100%;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.web .device-name .sub {font-weight:400}
 
 .web.home .shelf-tools .create-link > wx-view:last-child {display:inline-flex;gap:0}
 @media (max-width:819px) {
@@ -669,4 +670,20 @@ body:has(.decision[open]) {overflow:hidden}
 @media(min-width:1024px){
  .shell.web:is(.records,.friends,.profile,.search,.agent,.account) {max-width:840px}
  .web .results-cover .panorama {object-position:50% 50%}
+}
+
+.web .timing.timepad {
+ --size: min(74vw, 39dvh, 310px);
+ --y:#ffda62; --display:ui-rounded,"SF Pro Rounded",-apple-system,sans-serif;
+ margin:clamp(16px,3dvh,28px) auto; color:#fafbff; box-sizing:border-box;
+ display:grid; padding:0; width:var(--size);height:var(--size);
+ touch-action:manipulation;
+}
+.web .timepad .elapsed {margin-left:0;min-width:0}
+.web .timing.timepad:focus-visible{outline:3px solid #fff;outline-offset:6px}
+.web .timepad .grip {white-space:nowrap}
+.shell.web:has(.timepad) .stage {min-height:clamp(128px,21dvh,178px);padding:18px}
+.shell.web:has(.timepad) .stage .h1 {font-size:clamp(23px,5vw,31px)}
+@media(max-height:460px) and (orientation:landscape) {
+ .shell.web:has(.timepad) .timing {--size:210px}
 }

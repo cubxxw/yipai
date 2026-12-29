@@ -1417,3 +1417,5 @@ input {
 .proposal-options {flex-wrap:wrap;justify-content:center;margin-top:12px}
 .proposal-options .pill[aria-pressed="true"] {background:#ffda62;color:#101b32}
 .elapsed {font-variant-numeric:tabular-nums;min-width:6ch;text-align:center;margin-left:8px}
+.suggest-switch {text-align:center;margin:0 auto 16px}
+.suggest-switch .proposal-options,.next-round .proposal-options {justify-content:center;flex-wrap:wrap}

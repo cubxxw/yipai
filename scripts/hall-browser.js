@@ -31,6 +31,11 @@ function confirmChoice({ title, content, success }) {
     '关闭好友与对局授权？': '关闭授权',
     '允许查看好友与对局？': '允许',
   };
+  if (title === '账号已找回') {
+    box.classList.add('replacement');
+    box.querySelector('[value=no]').textContent = '稍后';
+    choices[title] = '生成新找回码';
+  }
   const yes = box.querySelector('[value=yes]');
   yes.textContent =
     choices[title] ||
@@ -350,6 +355,25 @@ const buildNode = (x) => {
       n.setAttribute('aria-label', n.placeholder || n.dataset.field);
   }
   for (const c of x.children || []) n.appendChild(buildNode(c));
+  if (n.classList.contains('timing')) {
+    const { running, elapsed, practiceResult, screen } = appPage.data;
+    const label = n.firstChild.textContent.trim();
+    n.classList.remove('primary');
+    n.classList.add('timepad');
+    n.classList.toggle('held', running);
+    n.setAttribute('aria-label', label);
+    n.setAttribute('aria-keyshortcuts', 'Enter Space');
+    n.innerHTML = dialFace;
+    const clock = n.querySelector('strong');
+    clock.className = 'elapsed';
+    clock.setAttribute('aria-hidden', 'true');
+    clock.textContent = running
+      ? elapsed
+      : screen === 'practice' && practiceResult
+        ? practiceResult.split(' ')[0]
+        : '0.000';
+    n.querySelector('.grip').textContent = label;
+  }
   return n;
 };
 // The WXML renderer emits custom elements. Give each screen an outline without

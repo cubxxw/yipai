@@ -476,7 +476,14 @@ html:has(meta[name=yipai-hall]) {
 .hall-links a {display:inline-flex;align-items:center;justify-content:center;color:#fffaf2;min-height:44px;min-width:44px;white-space:nowrap;}
 .hall-links .create {color:#ffda62}
 .hall-links a:hover {color:var(--y)}
-#room-inbox a {display:block;max-width:590px;margin:0 auto 16px;background:#1c3358;color:var(--y);border-radius:16px;padding:14px 18px;text-align:center}
+.top:has(.hall-links) {display:flex;justify-content:space-between;align-items:center}
+.top .hall-links {margin-left:auto}
+#room-inbox .room-alert {display:flex;gap:8px;align-items:center;max-width:590px;margin:0 auto 16px;background:#1c3358;border-radius:18px;padding:10px 10px 10px 16px;text-align:left}
+#room-inbox .room-sender {flex:1;min-width:0}
+#room-inbox .room-sender > * {display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#room-inbox .room-sender span {color:#ccdbf5;font-size:14px;margin-top:3px}
+#room-inbox :is(a,button) {display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-width:44px;min-height:44px;padding:0 13px;border-radius:14px;border:0;background:var(--y);color:#101d38;font-size:15px;font-weight:650}
+#room-inbox button[data-decline] {background:transparent;color:#d6e1f6;padding:0 4px}
 body:has(.hall-links) .primary {background:linear-gradient(135deg,#ffe88c,#ffcf48);color:#111d37;border-radius:14px;box-shadow:0 3px 0 #bd822b;min-height:44px;}
 body:has(.hall-links) .minor, body:has(.hall-links) .soft {min-height:44px}
 .match-stats {color:#ffdf79;margin:0 0 10px;font-size:14px}
@@ -489,7 +496,7 @@ body:has(.hall-links) .minor, body:has(.hall-links) .soft {min-height:44px}
 
 /* Keep invitations above raised game tiles, including while scrolling. */
 #room-inbox:not([hidden]) {position:sticky;top:8px;z-index:40;isolation:isolate;pointer-events:none;padding:0 14px}
-#room-inbox a {position:relative;pointer-events:auto;border:1px solid #7796c959;box-shadow:0 10px 30px #020a20a6;overflow-wrap:anywhere}
+#room-inbox .room-alert {position:relative;pointer-events:auto;border:1px solid #7796c959;box-shadow:0 10px 30px #020a20a6;overflow-wrap:anywhere}
 body:has(.hall-links) .logo, body:has(.hall-links) .tabs a {display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
 body:has(.hall-links) .tabs {display:flex;justify-content:space-between;gap:6px;font-size:clamp(14px,3.8vw,17px);flex-wrap:wrap}
 body:has(.hall-links) :is(a,button,input,textarea,select):focus-visible {outline:3px solid #ffda66;outline-offset:3px;border-radius:9px}

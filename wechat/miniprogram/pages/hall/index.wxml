@@ -22,11 +22,6 @@
     <button class="small" data-id="{{invitation.id}}" bindtap="accept">加入房间</button>
     <button class="text" data-id="{{invitation.id}}" bindtap="decline">忽略</button>
   </view>
-  <view wx:if="{{loaded&&web&&justRecovered&&screen!=='account'}}" class="recovery-note">
-    <view class="name" role="status">账号已找回，原找回码已失效</view>
-    <view class="sub">保存新码，即使所有设备都退出也能重新登录。</view>
-    <view class="flex"><button class="text gold" bindtap="accountChoice" data-action="backup">生成新找回码</button><button class="text" bindtap="laterBackup">稍后</button></view>
-  </view>
   <view class="error" role="alert" wx:if="{{offline}}"><view>网络已断开，恢复后会自动重连</view></view>
   <view class="error" role="alert" wx:elif="{{error}}"><view>{{error}}</view><button wx:if="{{retryable}}" class="gold" bindtap="retry">重试</button><button wx:if="{{screen!=='home'||!loaded}}" bindtap="home">回大厅</button><button wx:if="{{!web}}" data-kind="site" bindtap="copy">复制网页地址</button></view>
   <view wx:if="{{!loaded}}" class="intro"><view class="big">和朋友，一起玩</view><view wx:if="{{!error}}" class="subtitle">正在连接房间…</view></view>
@@ -225,6 +220,14 @@
     </block>
     <view wx:if="{{room.sealed&&room.host&&room.wantsMore}}" class="next-round gold" role="status">{{room.wantsMore}} 想再来一局</view>
     <button wx:if="{{room.sealed&&!room.host&&!turn.missed}}" class="text rematch-ask" bindtap="suggestAgain" aria-pressed="{{room.requested?'true':'false'}}">{{room.requested?'已提议 · 撤回':'提议再来一局'}}</button>
+    <view wx:if="{{room.sealed&&room.host&&room.proposals}}" class="next-round">
+      <view role="status">{{room.proposals}}</view>
+      <view class="flex proposal-options"><button class="pill" wx:for="{{room.proposedGames}}" wx:key="id" data-game="{{item.id}}" bindtap="game">玩{{item.title}}</button></view>
+    </view>
+    <view wx:if="{{room.sealed&&!room.host&&!turn.missed}}" class="suggest-switch">
+      <view class="sub" role="status">{{room.vote?'已提议，等房主开局':'想换游戏？提议给房主'}}</view>
+      <view class="flex proposal-options"><button wx:for="{{suggestions}}" wx:key="id" class="pill" aria-pressed="{{room.vote===item.id?'true':'false'}}" data-game="{{item.id}}" bindtap="suggestGame">{{room.vote===item.id?'撤回 · ':''}}{{item.title}}</button></view>
+    </view>
     <view wx:if="{{turn.next}}" class="next-round"><view class="icon time-ring" aria-hidden="true"/>{{turn.next}}</view>
     <view wx:if="{{room.sealed&&friendName}}" class="friend-confirm"><view class="icon copy-done" aria-hidden="true"/>你和{{friendName}}已是好友</view>
     <view wx:if="{{room.sealed&&opponent}}" class="line peer-quick">
@@ -285,8 +288,8 @@
       <view class="shadow"/>
       <view class="front">
         <view class="tiny">单人试玩 · 不计入战绩</view>
-        <view class="h1">{{practiceResult||(running?'凭感觉停下':'你的 3 秒有多准？')}}</view>
-        <view class="muted">{{practiceHint||(running?'觉得到了 3 秒，就点停。':'点开始，心里数到 3，再点停。')}}</view>
+        <view class="h1">{{practiceResult?(web?practiceHint:practiceResult):(running?'凭感觉停下':'你的 3 秒有多准？')}}</view>
+        <view class="muted">{{web&&practiceResult?'目标 3 秒 · 越接近越好':practiceHint||(running?'觉得到了 3 秒，就点停。':'点开始，心里数到 3，再点停。')}}</view>
       </view>
     </view>
     <button hover-class="pressed" class="primary timing {{running?'lit':''}}" bindtap="timer">{{running?'点我停下':practiceResult?'再试一次':'开始计时'}}</button>
@@ -412,10 +415,16 @@
         <view><view class="total">{{records.insights.recent}}</view>近 7 天</view>
       </view>
     </view>
-    <view wx:else class="portrait"><image class="panorama" src="/art/meet.webp" mode="aspectFill"/><view class="h1">第一局，和谁玩？</view></view>
+    <view wx:else class="portrait"><image class="panorama" src="/art/meet.webp" mode="aspectFill"/><view class="h1">{{records.pastOnly?'暂无可回看的对局':'第一局，和谁玩？'}}</view></view>
     <view wx:if="{{records.duel.played}}" class="duel-tally">
       <view class="line"><view class="grow">{{records.duel.wins}} 胜　{{records.duel.losses}} 负　{{records.duel.draws}} 平</view><text class="gold">胜率 {{records.duel.percent}}%</text></view>
       <view class="sub">双人计时和选数 · 胜局占全部 {{records.duel.played}} 局的比例</view>
+      <button class="text gold" bindtap="toggleStats" aria-expanded="{{showStats?'true':'false'}}">{{showStats?'收起':'按玩法看胜负'}} · {{records.details.length}}</button>
+      <block wx:if="{{showStats}}">
+        <view class="line variant-score" wx:for="{{records.details}}" wx:key="key">
+          <view class="grow">{{item.title}} · {{item.edition}}<view class="sub">{{item.wins}} 胜　{{item.losses}} 负　{{item.draws}} 平</view></view><text class="gold">{{item.percent}}%</text>
+        </view>
+      </block>
     </view>
     <view wx:if="{{records.insights.companion}}" class="record-mate">和 <text class="gold">{{records.insights.companion}}</text> 玩得最多 · {{records.insights.together}} 局<view class="sub" wx:if="{{records.insights.versus}}">双人交手　{{records.insights.versus.wins}} 胜　{{records.insights.versus.losses}} 负　{{records.insights.versus.draws}} 平</view></view>
     <view wx:if="{{records.total}}" class="sub">仅统计你参加过、仍可查看的房间对局。</view>
@@ -423,7 +432,7 @@
       <button class="{{records.filter===item.kind?'selected':''}}" wx:for="{{records.tabs}}" wx:key="kind" aria-pressed="{{records.filter===item.kind?'true':'false'}}" data-filter="{{item.kind}}" bindtap="showRecords">{{item.name}} {{item.count}}</button>
     </view>
     <view class="blank" wx:if="{{!records.entries.length}}">
-      <view class="muted">{{records.total?'记录已变化，请重新查看':'和朋友玩完第一局，就能在这里回看。'}}</view>
+      <view class="muted">{{records.total?'记录已变化，请重新查看':records.pastOnly?'退出或已解散的房间不再显示。':'和朋友玩完第一局，就能在这里回看。'}}</view>
       <button wx:if="{{records.total}}" class="text" bindtap="showRecords">全部对局</button>
       <button wx:else class="primary send" bindtap="home">去选玩法</button>
     </view>
@@ -498,7 +507,7 @@
           <button class="text" data-action="withdraw" data-id="{{item.id}}" bindtap="accountChoice">撤回</button>
         </view>
         <view class="line" wx:for="{{accountState.devices}}" wx:key="id">
-          <view class="grow">{{item.device}}<view class="sub">{{item.date}} 登录</view></view>
+          <view class="grow"><button class="device-name" data-id="{{item.id}}" data-action="editName" bindtap="accountChoice">{{item.label||item.device}} <text class="gold">改名</text><view class="sub">{{item.label?item.device+' · ':''}}{{item.date}} 登录</view></button></view>
           <text wx:if="{{item.current}}" class="gold">本设备</text>
           <button wx:else class="text danger" data-id="{{item.id}}" data-action="revoke" bindtap="accountChoice">移除</button>
         </view>
@@ -537,6 +546,12 @@
       <view class="muted">在新设备上核对昵称，点「确认登录」就能同步。两台设备都可以继续使用。</view>
       <button hover-class="pressed" hover-stay-time="70" class="primary" data-action="devices" bindtap="accountChoice">查看登录设备</button>
       <button class="text" data-action="withdraw" data-id="{{accountState.approval}}" bindtap="accountChoice">撤回待确认的登录</button>
+    </block>
+    <block wx:elif="{{accountState.mode==='editName'}}">
+      <view class="h1">给设备取名</view>
+      <view class="muted">{{accountState.device}} · 仅自己可见</view>
+      <input data-field="deviceName" value="{{accountState.label}}" placeholder="例如，家里的电脑" maxlength="16" bindinput="field"/>
+      <button class="primary" data-action="rename" bindtap="accountChoice">保存设备名</button>
     </block>
     <block wx:elif="{{accountState.mode==='backup'}}">
       <view class="h1">请保存找回码</view>
@@ -617,8 +632,8 @@
       <button class="line" bindtap="social">好友与对局概况<text class="gold">{{social?'关闭授权':'打开授权'}}</text></button>
       <view class="sub" wx:if="{{!social}}">允许读取好友、房间概况、各玩法局数与作品，推荐玩法并拟邀请。默认每次由你确认。</view>
       <block wx:else>
-        <view class="heading agent-friends">允许直接邀请</view>
-        <view class="muted">仅选中的好友可直接收到站内邀请。撤销代邀后，每次都要你确认。关闭总授权可停止拟邀请。</view>
+        <view class="heading agent-friends">允许直接邀请<text wx:if="{{playFriends.length}}" class="gold">{{directCount}} / {{playFriends.length}}</text></view>
+        <view class="muted">仅已允许的好友可直接收到邀请。其他邀请都要你确认。</view>
         <view class="line" wx:for="{{playFriends}}" wx:key="id">
           <view class="grow"><view class="name">{{item.name}}</view><view class="sub">{{item.direct?'可直接邀请':'每次由你确认'}}</view></view>
           <button class="{{item.direct?'text':'small'}}" data-id="{{item.id}}" bindtap="inviteRight">{{item.direct?'撤销代邀':'允许代邀'}}</button>

@@ -220,17 +220,21 @@ try {
   await b.waitForSelector('.friends .notice-invite');
   await check(b, 'friends', 'inbox');
   await b.goto(origin + '/#/quick');
-  const banner = b.locator('#room-inbox a');
+  const banner = b.locator('#room-inbox [data-join]');
   await banner.waitFor();
   assert.equal(await banner.getAttribute('target'), null);
   if (shots) await b.screenshot({ path: join(shots, 'extra-quick.png') });
   await banner.click();
-  await b.waitForSelector('.preview');
-  await text(b, '先加入，稍后选牌');
+  await b.waitForSelector('.number-room .option');
   await click(b, '.option:first-child');
   await b.waitForSelector('.again,.duel');
   await click(b, '.rematch-ask');
   await b.getByText('已提议 · 撤回').waitFor();
+  await p.getByText(/想再来一局/).waitFor();
+  await click(b, '.suggest-switch [data-game=clock]');
+  await p.locator('.next-round [data-game=clock]').waitFor();
+  await check(b, 'room', 'extra-next');
+  await click(b, '.rematch-ask');
   await p.getByText(/想再来一局/).waitFor();
   await p.goto(hall + '#friends');
   await click(p, '.friend-initial');
@@ -252,6 +256,9 @@ try {
   await check(p, 'profile');
   await text(p, '对局记录');
   await check(p, 'records');
+  await p.getByText(/按玩法看胜负/).click();
+  await p.locator('.variant-score').first().waitFor();
+  await check(p, 'records', 'extra-scores');
   await click(p, '.round-log .line');
   await p.waitForSelector('.breakdown');
   assert.equal(await p.locator('.breakdown .line').count(), 2);
@@ -321,7 +328,7 @@ try {
     data: { op: 'leave', id: loggedIn.rooms[0].id },
   });
   assert(closed.ok());
-  await p.getByText('第一局，和谁玩？').waitFor();
+  await p.getByText('暂无可回看的对局').waitFor();
   assert.equal(await p.locator('.breakdown,.round-log').count(), 0);
   await b.waitForSelector('.home');
   assert.equal(await b.locator('.history,.duel').count(), 0);

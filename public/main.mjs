@@ -1629,24 +1629,72 @@ if (document.querySelector('meta[name=yipai-hall]')) {
         const invite = data.invites[0];
         if (
           target.isConnected &&
-          (target.dataset.id || '') !== (invite?.id || '')
+          !target.dataset.busy &&
+          (target.dataset.key || '') !==
+            (invite
+              ? JSON.stringify([invite.id, invite.title, invite.owner.name])
+              : '')
         ) {
-          target.dataset.id = invite?.id || '';
+          target.dataset.key = invite
+            ? JSON.stringify([invite.id, invite.title, invite.owner.name])
+            : '';
           target.hidden = !invite;
           const preserve =
             !!(editing && ['edit', 'create', 'studio'].includes(route)) ||
             ['r', 'g', 'race'].includes(route);
-          target.innerHTML = invite
-            ? '<a ' +
-              (preserve ? 'target="_blank" rel="noopener" ' : '') +
-              'href="/mini.html#join=' +
-              encodeURIComponent(invite.id) +
-              '">' +
+          if (!invite) target.replaceChildren();
+          else {
+            const info =
+              '<span class="room-sender"><b>' +
               esc(invite.owner.name) +
-              ' 邀你玩 · ' +
+              ' 邀你玩</b><span>' +
               esc(invite.title) +
-              '　查看邀请 ›</a>'
-            : '';
+              '</span></span>';
+            const see =
+              '<a target="_blank" rel="noopener" href="/mini.html#join=' +
+              encodeURIComponent(invite.id) +
+              '">查看邀请 ↗</a>';
+            target.innerHTML =
+              '<div class="room-alert">' +
+              info +
+              (preserve
+                ? see
+                : '<button type="button" data-join>加入</button>') +
+              '<button type="button" data-decline>忽略</button></div>';
+            target.onclick = async (event) => {
+              const button = event.target.closest('button');
+              if (!button || target.dataset.busy || !target.contains(button))
+                return;
+              const join = button.hasAttribute('data-join');
+              target.dataset.busy = 'yes';
+              target
+                .querySelectorAll('button')
+                .forEach((el) => (el.disabled = true));
+              try {
+                const data = await request('hall', {
+                  op: join ? 'enter' : 'decline',
+                  id: invite.id,
+                });
+                if (!target.isConnected) return;
+                if (join && data.room?.id === invite.id)
+                  location.href =
+                    '/mini.html#room=' + encodeURIComponent(invite.id);
+                else {
+                  target.hidden = true;
+                  target.dataset.key = '';
+                  target.replaceChildren();
+                  toast(join ? '邀请已失效' : '已忽略邀请');
+                }
+              } catch (err) {
+                if (target.isConnected) toast(err.message);
+              } finally {
+                delete target.dataset.busy;
+                target
+                  .querySelectorAll('button')
+                  .forEach((el) => (el.disabled = false));
+              }
+            };
+          }
         }
       } catch {
         /* Retry quietly without interrupting the current task. */

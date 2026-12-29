@@ -114,6 +114,10 @@ try {
   await c.getByText('第 1 局 · 别撞号').waitFor();
   await action(a, 'devices');
   await a.locator('[data-action=revoke]').waitFor();
+  await a.locator('[data-action=editName]').first().click();
+  await a.locator('[data-field=deviceName]').fill('书房电脑');
+  await action(a, 'rename');
+  await a.locator('.device-name').filter({ hasText: '书房电脑' }).waitFor();
   await snap(a, 'two-devices');
   await a.locator('.back').click();
   await a.locator('[data-field=name]').fill('小桥');
@@ -144,7 +148,36 @@ try {
   assert.equal(await field.getAttribute('type'), 'password');
   await field.fill(backup);
   await action(c, 'recover');
-  await c.getByText('账号已找回，原找回码已失效').waitFor();
+  const replace = c.locator('dialog.replacement[open] button[value=yes]');
+  await replace.waitFor();
+  for (const [width, height] of [
+    [320, 640],
+    [1280, 800],
+    [390, 844],
+  ]) {
+    await c.setViewportSize({ width, height });
+    assert.ok(
+      await replace.evaluate((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return (
+          top >= 0 &&
+          top + height <= innerHeight &&
+          left >= 0 &&
+          left + width <= innerWidth &&
+          document.elementFromPoint(left + width / 2, top + height / 2) === el
+        );
+      }),
+    );
+    await c.screenshot({
+      animations: 'disabled',
+      mask: [
+        c.locator(
+          '.self-code,.code,.login-number,.backup-value,[data-field=pin],.pass-qr,.friends .heading .with-icon',
+        ),
+      ],
+      path: join(out, 'recovered' + width + '.png'),
+    });
+  }
   await tap(c, '生成新找回码');
   await c.locator('.backup-value').waitFor();
   assert(
