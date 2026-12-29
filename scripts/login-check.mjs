@@ -129,10 +129,8 @@ try {
   await a.locator('[data-field=name]').fill('小桥');
   await tap(a, '保存');
   await a.getByText(/好友码/).waitFor();
-  await c.locator('.back').click();
-  await c.locator('.back').click();
-  await devices(c);
   await c.getByText('小桥', { exact: true }).waitFor();
+  console.log('PASS live device and player rename without navigation');
   await action(c, 'logout');
   await c.getByText('开房间', { exact: true }).waitFor();
   await a.reload();

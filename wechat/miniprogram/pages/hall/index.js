@@ -111,7 +111,9 @@ function shape(db) {
   const games = db.games.map((g) => ({
     ...g,
     image: picture(g),
-    caption: (g.official && captions[g.id]) || g.desc,
+    caption:
+      (g.official && captions[g.id]) ||
+      (g.version && !g.official ? g.desc.split('，')[0] : g.desc),
   }));
   const balance = (items) => {
     const rest = items.length % 3;

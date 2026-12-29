@@ -964,6 +964,7 @@ export function platform({
       }
       if (path === '/api/hall') {
         const result = transaction(() => hall.invoke(me, b));
+        if (b.op === 'profile') roomSignals.notify(me.id);
         result.guest = sessions.isGuest(me.id);
         if (b.op !== 'inbox') result.needsBackup = sessions.needsBackup(me.id);
         if (b.op === 'friend-card') {

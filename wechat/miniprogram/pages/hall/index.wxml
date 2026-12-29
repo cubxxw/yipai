@@ -803,7 +803,7 @@
           <view class="legend">
             <view class="name">{{item.title}}</view>
             <view class="sub compact">{{item.caption}}</view>
-            <view class="sub long">{{item.caption}}</view>
+            <view class="sub long">{{item.official?item.caption:item.desc}}</view>
           </view>
         </button>
       </view>

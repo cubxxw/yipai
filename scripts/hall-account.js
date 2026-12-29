@@ -253,7 +253,13 @@ const accountPage = {
         ...(op === 'backup'
           ? { recoverySaved: false, justRecovered: false, needsBackup: true }
           : {}),
-        ...(r.devices ? { needsBackup: r.needsBackup } : {}),
+        ...(r.devices
+          ? {
+              needsBackup: r.needsBackup,
+              me: { ...this.data.me, name: r.playerName },
+              initialName: [...r.playerName][0],
+            }
+          : {}),
         accountState: { mode: r.devices ? 'devices' : op, ...r },
       });
       if (!background) wx.pageScrollTo({ scrollTop: 0 });
